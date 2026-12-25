@@ -1,0 +1,214 @@
+name: CI
+
+# Phase 0.6：把"本地绿"变成"不可绕过的门禁"。
+# 三个 job 各自负责一类保证：
+#   build-and-test  —— 干净环境（空库 + UTC 时区 + 全新缓存）跑全量测试与架构守卫
+#   secret-scan     —— 扫全历史，防止密钥/凭据进仓库
+#   packaged-smoke  —— 启动打包产物，验证 jar 里的自动装配与依赖是真的完整
+# 详细说明与本地复现方式见 docs/CI.md。
+
+on:
+  # master 与 main 都监听：本仓库当前默认分支是 master，
+  # 若将来重命名默认分支为 main，这里与分支保护规则都要同步（见 docs/CI.md）
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支的新推送取消上一轮：CI 资源用在最新代码上
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # 凭据只从环境变量来（与本地开发同一套契约）：仓库里没有任何真实凭据，
+  # 因此一旦有代码硬编码了地址或口令，CI 反而会失败——这正是想要的信号。
+  DB_URL: jdbc:mysql://127.0.0.1:3306/kmp5?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+  DB_USERNAME: kmp5
+  DB_PASSWORD: kmp5-ci-only
+  # CI 是干净环境：显式钉住 UTC，让"依赖本机时区"的隐藏假设无处藏身（ADR-0004/0005）
+  TZ: UTC
+
+jobs:
+  build-and-test:
+    name: 构建与测试（真实 MySQL）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root-ci-only
+          MYSQL_DATABASE: kmp5
+          MYSQL_USER: kmp5
+          MYSQL_PASSWORD: kmp5-ci-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot-ci-only"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+      mysql-second:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root-ci-only
+          MYSQL_DATABASE: kmp5
+          MYSQL_USER: kmp5
+          MYSQL_PASSWORD: kmp5-ci-only
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot-ci-only"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21 并缓存 Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: 校验 Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: 授予独立测试 MySQL 的建库权限
+        run: |
+          for mysql_id in '${{ job.services.mysql.id }}' '${{ job.services.mysql-second.id }}'; do
+            docker exec -e MYSQL_PWD=root-ci-only "$mysql_id" mysql -uroot \
+              -e "GRANT ALL PRIVILEGES ON *.* TO 'kmp5'@'%';"
+          done
+
+      - name: 构建与测试（含架构守卫与依赖禁令）
+        env:
+          KMPC_TEST_SECOND_MYSQL_URL: jdbc:mysql://127.0.0.1:3307/kmp5?useSSL=false&allowPublicKeyRetrieval=true
+        run: ./gradlew clean build --console=plain
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/build/test-results/test/*.xml"
+          if-no-files-found: ignore
+
+  secret-scan:
+    name: 密钥扫描（gitleaks）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 全历史：泄漏往往是"很久以前提交过"，只扫最新一次提交等于没扫
+          fetch-depth: 0
+
+      # 用 gitleaks CLI 而不是 gitleaks-action：后者对组织仓库需要付费 license，
+      # CLI 是 MIT 的开源二进制，行为与本地脚本（scripts/secret-scan.sh）完全一致。
+      # 版本与校验和固定，避免"上游替换产物"这类供应链问题。
+      - name: 安装 gitleaks（固定版本 + 校验和）
+        env:
+          GITLEAKS_VERSION: 8.28.0
+          GITLEAKS_SHA256: a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: 扫描全部历史
+        run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose
+
+  packaged-smoke:
+    name: 打包产物启动冒烟
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root-ci-only
+          MYSQL_DATABASE: kmp5
+          MYSQL_USER: kmp5
+          MYSQL_PASSWORD: kmp5-ci-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot-ci-only"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21 并缓存 Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      # 测试上下文能启动 ≠ 打包产物能启动：AutoConfiguration.imports 的打包、
+      # @EntityScan 覆盖范围、可选依赖缺失等问题只在 jar 里暴露。
+      - name: 打可执行 jar
+        run: ./gradlew :app:kmp3-app:bootJar --console=plain
+
+      - name: 授予平台库初始化权限
+        run: |
+          docker exec -e MYSQL_PWD=root-ci-only '${{ job.services.mysql.id }}' mysql -uroot \
+            -e "GRANT ALL PRIVILEGES ON kmp_platform.* TO 'kmp5'@'%';"
+
+      - name: 启动 jar 并等待健康检查
+        run: |
+          set -euo pipefail
+          JAR=$(find app/kmp3-app/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -1)
+          echo "启动产物：$JAR"
+
+          # JWT 签名密钥（identity-access 的硬要求）：**运行时生成**，文件里不放任何字面量。
+          # 为什么不在工作流里写一个"CI 专用密钥"：那会让 secret-scan（gitleaks）有可能命中它
+          # （generic-api-key 规则只看取值的信息熵，不看它是否真用于生产），
+          # 而"因为 CI 需要一个占位值就把扫描放宽"是更坏的交易。
+          # 同时它顺带验证了一件事：**缺少密钥时应用确实会拒绝启动**。
+          export KMPC_IDENTITY_JWT_SECRET="$(head -c 48 /dev/urandom | base64)"
+
+          # Phase 0.7~3 的 mock 前沿开关（见 src/main/resources/application.properties 的说明）：
+          # 供应方 staffing/enrollment 属 Phase 3，默认不装配 ⇒ 应用启动即失败。
+          # 冒烟环境显式打开；**生产禁止**。这是"缺口响亮可见"的代价：必须有人明确写下来。
+          java -jar "$JAR" --server.port=18080 --kmpc.org.suppliers.permissive-enrollment=true > /tmp/app.log 2>&1 &
+          APP_PID=$!
+
+          healthy=0
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18080/actuator/health > /tmp/health.json 2>/dev/null; then
+              healthy=1
+              break
+            fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              echo "::error::应用启动过程中退出，日志如下"
+              cat /tmp/app.log
+              exit 1
+            fi
+            sleep 2
+          done
+
+          if [ "$healthy" != "1" ]; then
+            echo "::error::等待 /actuator/health 超时（120s），日志如下"
+            cat /tmp/app.log
+            kill "$APP_PID" 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "健康检查响应：$(cat /tmp/health.json)"
+          grep -q '"status":"UP"' /tmp/health.json || { echo "::error::健康检查状态不是 UP"; cat /tmp/health.json; exit 1; }
+          kill "$APP_PID" 2>/dev/null || true
+          echo "打包产物启动正常"

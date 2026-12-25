@@ -1,0 +1,6 @@
+com.kmpc.orgstructure.infrastructure.autoconfigure.OrgStructureAutoConfiguration
+com.kmpc.orgstructure.infrastructure.autoconfigure.OrgStructureTenantScopeAutoConfiguration
+com.kmpc.orgstructure.infrastructure.autoconfigure.OrgStructureEventAutoConfiguration
+com.kmpc.orgstructure.infrastructure.autoconfigure.OrgStructureSupplierAutoConfiguration
+com.kmpc.orgstructure.infrastructure.autoconfigure.OrgStructureOhsImplementationGuard
+com.kmpc.orgstructure.api.OrgStructureApiAutoConfiguration

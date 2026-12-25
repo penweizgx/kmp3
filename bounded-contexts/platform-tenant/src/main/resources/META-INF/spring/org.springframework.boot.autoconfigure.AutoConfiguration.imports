@@ -1,0 +1,2 @@
+com.kmpc.platformtenant.infrastructure.autoconfigure.PlatformTenantAutoConfiguration
+com.kmpc.platformtenant.api.PlatformTenantApiAutoConfiguration

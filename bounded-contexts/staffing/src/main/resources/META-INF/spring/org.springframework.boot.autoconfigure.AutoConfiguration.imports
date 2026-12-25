@@ -1,0 +1,2 @@
+com.kmpc.staffing.infrastructure.autoconfigure.StaffingAutoConfiguration
+com.kmpc.staffing.api.StaffingApiAutoConfiguration

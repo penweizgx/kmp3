@@ -1,0 +1,12 @@
+.git
+.github
+.gradle
+.idea
+.vscode
+build
+**/build
+out
+*.log
+.env
+.env.*
+scripts/legacy-demo-migrator

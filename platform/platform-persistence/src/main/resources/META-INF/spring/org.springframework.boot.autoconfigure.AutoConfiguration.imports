@@ -1,0 +1,4 @@
+com.kmpc.platform.persistence.database.DatabaseIsolationAutoConfiguration
+com.kmpc.platform.persistence.jdbc.DruidDataSourceAutoConfiguration
+com.kmpc.platform.persistence.tenant.TenantRoutingAutoConfiguration
+com.kmpc.platform.persistence.jpa.JsonFormatMappingAutoConfiguration

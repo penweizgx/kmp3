@@ -1,0 +1,8 @@
+# identity-access 的自动装配入口（Phase 0.7.4）。
+#
+# 组合根的组件扫描覆盖不到 com.kmpc.identityaccess.*（扫描根是 com.kmpc.kmp3），
+# 因此本上下文的全部 Bean 都通过这两条声明暴露：
+#   1. infrastructure 的自动装配：端口适配器、应用服务、命令处理器、安全过滤器链、事件类型注册、p_resource 登记；
+#   2. api 的自动装配：REST 控制器与异常映射（api 包内声明，避免 infrastructure → api 的反向依赖）。
+com.kmpc.identityaccess.infrastructure.autoconfigure.IdentityAccessAutoConfiguration
+com.kmpc.identityaccess.api.IdentityAccessApiAutoConfiguration

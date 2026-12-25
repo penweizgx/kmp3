@@ -1,0 +1,4 @@
+com.kmpc.enrollment.infrastructure.autoconfigure.EnrollmentAutoConfiguration
+com.kmpc.enrollment.api.EnrollmentApiAutoConfiguration
+
+com.kmpc.enrollment.infrastructure.autoconfigure.AdmissionAutoConfiguration

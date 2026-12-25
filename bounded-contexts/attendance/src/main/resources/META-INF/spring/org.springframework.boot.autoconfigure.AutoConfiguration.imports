@@ -1,0 +1,2 @@
+com.kmpc.attendance.infrastructure.autoconfigure.AttendanceAutoConfiguration
+com.kmpc.attendance.api.AttendanceQueryAutoConfiguration

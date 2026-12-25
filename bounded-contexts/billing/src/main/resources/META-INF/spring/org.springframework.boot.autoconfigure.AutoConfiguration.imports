@@ -1,0 +1,2 @@
+com.kmpc.billing.infrastructure.autoconfigure.BillingAutoConfiguration
+com.kmpc.billing.api.BillingApiAutoConfiguration

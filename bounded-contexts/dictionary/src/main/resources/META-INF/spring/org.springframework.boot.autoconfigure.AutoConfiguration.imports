@@ -1,0 +1,2 @@
+com.kmpc.dictionary.infrastructure.autoconfigure.DictionaryAutoConfiguration
+com.kmpc.dictionary.api.DictionaryApiAutoConfiguration

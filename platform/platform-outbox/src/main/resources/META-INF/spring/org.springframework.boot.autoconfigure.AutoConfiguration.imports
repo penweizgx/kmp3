@@ -1,0 +1,2 @@
+com.kmpc.platform.outbox.autoconfigure.OutboxAutoConfiguration
+com.kmpc.platform.outbox.autoconfigure.OutboxDispatchSchedulingAutoConfiguration

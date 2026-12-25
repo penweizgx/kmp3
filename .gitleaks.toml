@@ -1,0 +1,28 @@
+# 密钥扫描配置（Phase 0.6）
+#
+# 用 gitleaks 的默认规则集，只加"确实无需报出"的允许项——每一条都要写明理由，
+# 否则允许清单会变成"把警报关掉"的地方。
+# 本地跑：scripts/secret-scan.sh；CI 跑：.github/workflows/ci.yml 的 secret-scan job。
+# 一旦真扫出东西：先在源头轮换凭据，再清理历史（仅删文件不算解决，历史里还留着）。
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "允许项：开发默认口令占位符"
+
+# `spring.datasource.password=${DB_PASSWORD:123456}` 中的 `123456` 是**公开的本机开发默认值**，
+# 不是任何环境的真实凭据；生产与 CI 一律通过 DB_PASSWORD 环境变量注入。
+# 用正则允许"冒号后为纯数字的占位默认值"，这样真实的 `password=真实口令` 依然会被报出来。
+regexes = [
+  '''\$\{DB_PASSWORD:[0-9]+\}''',
+]
+
+[[allowlists]]
+description = "历史测试夹具假密码误报（2026-09-22 TestSuppliers.kt 第 210 行 initialPassword，非真实凭据）"
+commits = [
+  "bca89de60638321831197111ef02d9213f6dfc1d",
+]
+paths = [
+  '''bounded-contexts/staffing/src/test/kotlin/com/kmpc/staffing/it/TestSuppliers\.kt''',
+]

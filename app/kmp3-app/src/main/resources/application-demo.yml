@@ -1,0 +1,46 @@
+# 演示环境配置（通过 SPRING_PROFILES_ACTIVE=demo 激活，或挂载外部 YAML 覆盖）
+kmpc:
+  demo:
+    enabled: ${KMPC_DEMO_ENABLED:true}
+    badge: 演示环境
+    title: 当前为在线演示环境
+    notice: 本环境仅供功能体验，演示数据可能定期重置，请勿录入真实个人信息或敏感业务数据。
+    tenant-name: 星辰教育集团
+    default-password: ${KMPC_DEMO_DEFAULT_PASSWORD:KmpDemo123!}
+    accounts:
+      - code: tenant-admin
+        role-name: 租户管理员
+        employee-name: 系统管理员
+        phone: "13010000000"
+        scope: 总部
+        description: 租户全量管理权限
+      - code: hq-operator
+        role-name: 总部操作员
+        employee-name: 周总办
+        phone: "13090000011"
+        scope: 总部
+        description: 集团总部日常运营
+      - code: campus-admin
+        role-name: 校区管理员
+        employee-name: 陈园长
+        phone: "13090000012"
+        scope: 启智示范校区
+        description: 校区教务、排课与考勤管理
+      - code: teacher-head
+        role-name: 班主任老师
+        employee-name: 林班主任
+        phone: "13090000013"
+        scope: 启智示范校区
+        description: 班级日常管理与学员跟进
+      - code: teacher
+        role-name: 班级老师
+        employee-name: 王老师
+        phone: "13090000014"
+        scope: 启智示范校区
+        description: 授课点名与考勤记录
+      - code: campus-finance
+        role-name: 校区财务
+        employee-name: 赵财务
+        phone: "13090000015"
+        scope: 启智示范校区
+        description: 收费、退费与财务对账
