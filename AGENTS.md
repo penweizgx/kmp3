@@ -2,7 +2,7 @@
 
 跨工程任务及交互升级 V1 按[工作区规则](../AGENTS.md)协调。
 
-按任务读取相关章节，不通读历史资料：模块与现行设计入口见 [docs/MODULES.md](../docs/backend/MODULES.md)；结构、编码与协作见 [docs/CONTRIBUTING.md](../docs/backend/CONTRIBUTING.md)；接口以 [docs/API.md](../docs/backend/API.md) 为权威。
+按任务读取相关章节，不通读历史资料：任务导航见 [文档与任务入口](../docs/backend/README.md)；模块与现行设计见 [docs/MODULES.md](../docs/backend/MODULES.md)；结构、编码与协作见 [docs/CONTRIBUTING.md](../docs/backend/CONTRIBUTING.md)；接口以 [docs/API.md](../docs/backend/API.md) 为权威；本地启动、环境变量、MySQL 与运维排查见 [docs/RUNBOOK.md](../docs/backend/RUNBOOK.md)（本机联调启停优先使用 `scripts/dev-server.sh start|status|logs|stop`）。
 
 ## 工程与质量
 

@@ -132,6 +132,8 @@ class IdentitySecurityConfiguration {
             "/api/auth/refresh",
             // 演示环境公开配置（登录页加载用，关闭时仅返回 enabled=false）
             "/api/auth/demo-config",
+            // 租户公开配置（按 X-Tenant-Id 读取，用于域名识别租户后的展示信息、默认语言与风格配置）
+            "/api/auth/tenant-config",
             // 发验证码是注册流程的第一步，必须匿名可访问（还没有账号，谈不上认证）
             "/api/auth/verification-code",
             "/error",
