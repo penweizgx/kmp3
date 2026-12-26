@@ -5,6 +5,8 @@ import java.sql.ResultSet
 import javax.sql.DataSource
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Configuration
 import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Service
@@ -15,21 +17,66 @@ import org.springframework.web.bind.annotation.RestController
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.ObjectMapper
 
+data class DemoAccountResponse(
+    val code: String,
+    val roleName: String,
+    val employeeName: String,
+    val phone: String,
+    val password: String,
+    val scope: String?,
+    val description: String?,
+)
+
+data class DemoConfigResponse(
+    val enabled: Boolean,
+    val accounts: List<DemoAccountResponse> = emptyList(),
+)
+
 /**
- * 租户公开配置响应（匿名可读，仅面向 `ACTIVE` 租户）。
+ * 租户公开配置响应（匿名可读，仅面向 `ACTIVE` 租户；未带租户头但开启演示模式时可仅携带 `demo`）。
  *
  * 除基础 `tenantName` 与 `defaultLocale` 外，预留 `welcomeTitle` / `welcomeSubtitle` /
- * `logoUrl` / `branding` 字段，便于后续按租户定制登录页及全局风格。
+ * `logoUrl` / `branding` 字段，并在命中演示租户时附带 `demo` 信息（是否演示与快捷账号列表）。
  */
 data class TenantConfigResponse(
-    val tenantId: Long,
-    val tenantName: String,
+    val tenantId: Long? = null,
+    val tenantName: String? = null,
     val defaultLocale: String? = null,
     val welcomeTitle: String? = null,
     val welcomeSubtitle: String? = null,
     val logoUrl: String? = null,
     val branding: Map<String, Any?>? = null,
+    val demo: DemoConfigResponse? = null,
 )
+
+/**
+ * 演示环境装配配置：开启时启动打印 WARN，提醒运维当前实例对外暴露演示入口。
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(DemoProperties::class)
+class DemoConfiguration(
+    properties: DemoProperties,
+) {
+    init {
+        if (properties.enabled) {
+            val tenantCount = properties.tenants.size
+            val totalAccounts = if (tenantCount > 0) {
+                properties.tenants.values.sumOf { it.accounts.size }
+            } else {
+                properties.accounts.size
+            }
+            log.warn(
+                "当前实例已开启演示环境模式（kmpc.demo.enabled=true），共配置 {} 个演示租户 / {} 个快捷演示账号；正式生产环境请务必关闭。",
+                tenantCount,
+                totalAccounts,
+            )
+        }
+    }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(DemoConfiguration::class.java)
+    }
+}
 
 /**
  * 租户公开配置查询端口（便于单测替换与隔离数据源细节）。
@@ -127,23 +174,88 @@ class JdbcTenantConfigQuery(
 /**
  * 租户公开配置端点（无需认证，按 `X-Tenant-Id` 请求头识别目标租户）。
  *
- * - 请求头缺失、格式非法、租户不存在或未激活时，统一返回 `200 + { code: 0, data: null }`，
- *   让登录页按默认态渲染且不产生前端报错或探测噪音。
+ * - 携带有效 `X-Tenant-Id` 且命中 `ACTIVE` 租户：返回租户名称、默认语言、预留风格字段，
+ *   若该租户在 `kmpc.demo.tenants` 中配置为演示租户则一并返回 `demo` 字段；
+ * - 未携带 `X-Tenant-Id`：若实例开启了演示模式且存在默认演示账号，返回仅含 `demo` 的响应，
+ *   否则返回 `200 + { code: 0, data: null }`；
+ * - `X-Tenant-Id` 非法或租户不存在/未激活：返回 `200 + { code: 0, data: null }`，不暴露探测信息。
  */
 @RestController
 @RequestMapping("/api/auth")
 class TenantConfigController(
     private val query: TenantConfigQuery,
+    private val demoProperties: DemoProperties = DemoProperties(),
 ) {
 
     @GetMapping("/tenant-config")
     fun getTenantConfig(
-        @RequestHeader(name = TENANT_HEADER, required = false) rawTenantId: String?,
+        @RequestHeader(name = TENANT_HEADER, required = false) rawTenantId: String? = null,
     ): ApiResponse<TenantConfigResponse?> {
-        val tenantId = rawTenantId?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+        val trimmedHeader = rawTenantId?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmedHeader == null) {
+            val defaultDemo = resolveDefaultDemoConfig() ?: return ApiResponse.ok(null)
+            return ApiResponse.ok(TenantConfigResponse(demo = defaultDemo))
+        }
+
+        val tenantId = trimmedHeader.toLongOrNull()?.takeIf { it > 0 }
             ?: return ApiResponse.ok(null)
-        return ApiResponse.ok(query.findActiveTenantConfig(tenantId))
+        val tenantConfig = query.findActiveTenantConfig(tenantId)
+            ?: return ApiResponse.ok(null)
+
+        return ApiResponse.ok(
+            tenantConfig.copy(
+                demo = resolveTenantDemoConfig(tenantId.toString()),
+            ),
+        )
     }
+
+    private fun resolveTenantDemoConfig(tenantKey: String): DemoConfigResponse? {
+        if (!demoProperties.enabled) {
+            return null
+        }
+        val sourceAccounts = demoProperties.tenants[tenantKey]?.accounts ?: return null
+        return DemoConfigResponse(
+            enabled = true,
+            accounts = resolveAccounts(sourceAccounts),
+        )
+    }
+
+    private fun resolveDefaultDemoConfig(): DemoConfigResponse? {
+        if (!demoProperties.enabled) {
+            return null
+        }
+        val defaultTenantKey = demoProperties.defaultTenantId.trim().takeIf { it.isNotEmpty() }
+        val sourceAccounts = if (defaultTenantKey != null && demoProperties.tenants.containsKey(defaultTenantKey)) {
+            demoProperties.tenants[defaultTenantKey]?.accounts.orEmpty()
+        } else {
+            demoProperties.accounts
+        }
+        if (sourceAccounts.isEmpty()) {
+            return null
+        }
+        return DemoConfigResponse(
+            enabled = true,
+            accounts = resolveAccounts(sourceAccounts),
+        )
+    }
+
+    private fun resolveAccounts(source: List<DemoProperties.DemoAccountProperties>): List<DemoAccountResponse> =
+        source.mapNotNull { item ->
+            val phone = item.phone.trim()
+            val password = item.password.ifBlank { demoProperties.defaultPassword }
+            if (phone.isBlank() || password.isBlank()) {
+                return@mapNotNull null
+            }
+            DemoAccountResponse(
+                code = item.code.trim().ifBlank { phone },
+                roleName = item.roleName.trim().ifBlank { item.code.trim().ifBlank { phone } },
+                employeeName = item.employeeName.trim(),
+                phone = phone,
+                password = password,
+                scope = item.scope.trim().ifBlank { null },
+                description = item.description.trim().ifBlank { null },
+            )
+        }
 
     private companion object {
         const val TENANT_HEADER = "X-Tenant-Id"

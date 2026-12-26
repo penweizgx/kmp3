@@ -1,46 +1,122 @@
 # 演示环境配置（通过 SPRING_PROFILES_ACTIVE=demo 激活，或挂载外部 YAML 覆盖）
+# 登录页演示徽标、标题、提示语由前端按语言管理，后端仅维护演示开关与各租户快捷账号。
 kmpc:
   demo:
     enabled: ${KMPC_DEMO_ENABLED:true}
-    badge: 演示环境
-    title: 当前为在线演示环境
-    notice: 本环境仅供功能体验，演示数据可能定期重置，请勿录入真实个人信息或敏感业务数据。
-    tenant-name: 星辰教育集团
     default-password: ${KMPC_DEMO_DEFAULT_PASSWORD:KmpDemo123!}
-    accounts:
-      - code: tenant-admin
-        role-name: 租户管理员
-        employee-name: 系统管理员
-        phone: "13010000000"
-        scope: 总部
-        description: 租户全量管理权限
-      - code: hq-operator
-        role-name: 总部操作员
-        employee-name: 周总办
-        phone: "13090000011"
-        scope: 总部
-        description: 集团总部日常运营
-      - code: campus-admin
-        role-name: 校区管理员
-        employee-name: 陈园长
-        phone: "13090000012"
-        scope: 启智示范校区
-        description: 校区教务、排课与考勤管理
-      - code: teacher-head
-        role-name: 班主任老师
-        employee-name: 林班主任
-        phone: "13090000013"
-        scope: 启智示范校区
-        description: 班级日常管理与学员跟进
-      - code: teacher
-        role-name: 班级老师
-        employee-name: 王老师
-        phone: "13090000014"
-        scope: 启智示范校区
-        description: 授课点名与考勤记录
-      - code: campus-finance
-        role-name: 校区财务
-        employee-name: 赵财务
-        phone: "13090000015"
-        scope: 启智示范校区
-        description: 收费、退费与财务对账
+    default-tenant-id: "1000003"
+    tenants:
+      "1000001":
+        accounts:
+          - code: tenant-admin
+            role-name: Tenant Admin
+            employee-name: Alex Mercer
+            phone: "13910010001"
+            scope: Headquarters
+            description: Full tenant administration access
+          - code: hq-operator
+            role-name: HQ Operations
+            employee-name: Sarah Jenkins
+            phone: "13910010002"
+            scope: Headquarters
+            description: Daily headquarters operations
+          - code: campus-admin
+            role-name: Campus Director
+            employee-name: Rachel Morgan
+            phone: "13910010003"
+            scope: Oakridge Flagship
+            description: Campus academics, classes, and attendance
+          - code: teacher-head
+            role-name: Lead Teacher
+            employee-name: Hannah Foster
+            phone: "13910010005"
+            scope: Oakridge Flagship
+            description: Homeroom management and student follow-up
+          - code: teacher
+            role-name: Classroom Teacher
+            employee-name: Liam Hayes
+            phone: "13910010009"
+            scope: Oakridge Flagship
+            description: Daily roll call and attendance records
+          - code: campus-finance
+            role-name: Campus Finance
+            employee-name: Kevin Bennett
+            phone: "13910010004"
+            scope: Oakridge Flagship
+            description: Billing, refunds, and reconciliation
+      "1000002":
+        accounts:
+          - code: tenant-admin
+            role-name: 테넌트 관리자
+            employee-name: 김도훈
+            phone: "13910020001"
+            scope: 본부
+            description: 테넌트 전체 관리 권한
+          - code: hq-operator
+            role-name: 본부 운영담당자
+            employee-name: 이미래
+            phone: "13910020002"
+            scope: 본부
+            description: 그룹 본부 일상 운영 관리
+          - code: campus-admin
+            role-name: 원장/캠퍼스 관리자
+            employee-name: 박수진
+            phone: "13910020003"
+            scope: 해솔 시범유치원
+            description: 원내 학사·반 편성·출결 관리
+          - code: teacher-head
+            role-name: 담임교사
+            employee-name: 정서연
+            phone: "13910020005"
+            scope: 해솔 시범유치원
+            description: 반 운영 및 원아 관리
+          - code: teacher
+            role-name: 일반교사
+            employee-name: 한도현
+            phone: "13910020009"
+            scope: 해솔 시범유치원
+            description: 수업 진행 및 일일 출결 체크
+          - code: campus-finance
+            role-name: 캠퍼스 재무담당자
+            employee-name: 최민석
+            phone: "13910020004"
+            scope: 해솔 시범유치원
+            description: 원비 수납·환불 및 정산 관리
+      "1000003":
+        accounts:
+          - code: tenant-admin
+            role-name: 租户管理员
+            employee-name: 系统管理员
+            phone: "13010000000"
+            scope: 总部
+            description: 租户全量管理权限
+          - code: hq-operator
+            role-name: 总部操作员
+            employee-name: 周总办
+            phone: "13090000011"
+            scope: 总部
+            description: 集团总部日常运营
+          - code: campus-admin
+            role-name: 校区管理员
+            employee-name: 陈园长
+            phone: "13090000012"
+            scope: 启智示范园
+            description: 校区教务、排课与考勤管理
+          - code: teacher-head
+            role-name: 班主任老师
+            employee-name: 林班主任
+            phone: "13090000013"
+            scope: 启智示范园
+            description: 班级日常管理与学员跟进
+          - code: teacher
+            role-name: 班级老师
+            employee-name: 王老师
+            phone: "13090000014"
+            scope: 启智示范园
+            description: 授课点名与考勤记录
+          - code: campus-finance
+            role-name: 校区财务
+            employee-name: 赵财务
+            phone: "13090000015"
+            scope: 启智示范园
+            description: 收费、退费与财务对账
