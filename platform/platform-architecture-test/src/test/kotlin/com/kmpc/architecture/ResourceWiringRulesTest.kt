@@ -1,5 +1,6 @@
 package com.kmpc.architecture
 
+import com.kmpc.accesslog.infrastructure.resource.AccessLogResourceCatalog
 import com.kmpc.contracts.port.ResourceCatalogPort
 import com.kmpc.billing.infrastructure.resource.BillingResourceCatalog
 import com.kmpc.attendance.infrastructure.resource.AttendanceResourceCatalog
@@ -38,6 +39,7 @@ class ResourceWiringRulesTest {
             AttendanceResourceCatalog(),
             BillingResourceCatalog(),
             DictionaryResourceCatalog(),
+            AccessLogResourceCatalog(),
         )
 
     private val catalog: List<ResourceNode> = catalogs.flatMap { it.allResources() }
@@ -74,7 +76,10 @@ class ResourceWiringRulesTest {
     @Test
     fun `目录里声明的每个权限码都必须有 PreAuthorize 消费点，例外须显式登记`() {
         // 对象范围资格不是端点动作，不把它伪装成额外的 PreAuthorize 动作码。
-        val unwired = declaredCodes - wiredCodes - pendingWiring - AttendanceResourceCatalog.SCOPE_QUALIFICATIONS - OrgResourceCatalog.SCOPE_QUALIFICATIONS
+        val unwired = declaredCodes - wiredCodes - pendingWiring -
+            AttendanceResourceCatalog.SCOPE_QUALIFICATIONS -
+            OrgResourceCatalog.SCOPE_QUALIFICATIONS -
+            AccessLogResourceCatalog.SCOPE_QUALIFICATIONS
         assertTrue(
             unwired.isEmpty(),
             "这些权限码在资源目录里声明了，但没有任何 @PreAuthorize 消费它：$unwired。" +
@@ -99,7 +104,7 @@ class ResourceWiringRulesTest {
         // 与 ImportSanityTest 同一个思路：漏接一个上下文的声明，上面两条守卫就少覆盖一大片，
         // 而它们会**全绿**（`declaredCodes` 里根本没有那些码，自然不冲突）。
         assertEquals(
-            7,
+            8,
             catalogs.size,
             "已接线的上下文数量变了：新增上下文时必须在 ResourceWiringRulesTest 里追加它的目录实现，否则守卫不覆盖它",
         )

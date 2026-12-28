@@ -44,6 +44,7 @@ class ImportSanityTest {
         "identity-access" to "com.kmpc.identityaccess",
         "course-content" to "com.kmpc.coursecontent",
         "platform-tenant" to "com.kmpc.platformtenant",
+        "access-log" to "com.kmpc.accesslog",
     )
 
     /** 契约模块：不是限界上下文（没有四层），但同样必须接入扫描范围。 */

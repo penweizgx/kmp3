@@ -1,6 +1,7 @@
 package com.kmpc.identityaccess.infrastructure.security
 
 import com.kmpc.contracts.response.ErrorCode
+import com.kmpc.contracts.security.AccessLogAttributes
 import com.kmpc.contracts.security.AccountPrincipal
 import com.kmpc.identityaccess.application.auth.TenantAccess
 import com.kmpc.identityaccess.application.auth.TenantAccessDeniedException
@@ -75,6 +76,8 @@ class JwtAuthenticationFilter(
         // 平台身份：**每个已认证请求一次**唯一键点查（刻意不缓存，撤销必须立刻生效；
         // 这是系统里权限最大的身份，不能让它躲在 15 分钟的令牌窗口后面）。
         val platformAdmin = platformAccess.isOperator(accountId)
+        request.setAttribute(AccessLogAttributes.ACCOUNT_ID, accountId)
+        request.setAttribute(AccessLogAttributes.PLATFORM_ADMIN, platformAdmin)
 
         val rawTenantId = request.getHeader(TENANT_HEADER)?.trim()?.takeIf { it.isNotEmpty() }
         if (rawTenantId == null) {
@@ -92,6 +95,7 @@ class JwtAuthenticationFilter(
         val tenantId = rawTenantId.toLongOrNull()?.takeIf { it > 0 }
         if (tenantId == null) {
             rejectTenantAccess(
+                request,
                 response,
                 TenantAccessDeniedException("$TENANT_HEADER 必须是正数租户编号，实际为「$rawTenantId」"),
             )
@@ -102,9 +106,13 @@ class JwtAuthenticationFilter(
         val access = try {
             tenantAccess.authorize(accountId, tenantId, platformAdmin)
         } catch (denied: TenantAccessDeniedException) {
-            rejectTenantAccess(response, denied)
+            rejectTenantAccess(request, response, denied)
             return
         }
+
+        request.setAttribute(AccessLogAttributes.RESOLVED_TENANT_ID, access.tenantId)
+        access.employeeId?.let { request.setAttribute(AccessLogAttributes.EMPLOYEE_ID, it) }
+        access.employeeName?.let { request.setAttribute(AccessLogAttributes.EMPLOYEE_NAME, it) }
 
         TenantContext.runWith(access.tenantId) {
             withAuthentication(principal(claims, accountId, access, platformAdmin)) {
@@ -207,8 +215,14 @@ class JwtAuthenticationFilter(
      * 响应体刻意不区分"租户不存在/已停用"与"你没有员工关系"：区分开就等于提供了一个
      * 枚举租户 id 的接口（本项目其他地方的登录报错也遵循同一口径）。原因写进服务端日志。
      */
-    private fun rejectTenantAccess(response: HttpServletResponse, denied: TenantAccessDeniedException) {
+    private fun rejectTenantAccess(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        denied: TenantAccessDeniedException,
+    ) {
         logger.warn("拒绝租户范围请求（${denied.javaClass.simpleName}）：${denied.message.orEmpty()}")
+        request.setAttribute(AccessLogAttributes.ERROR_CODE, ErrorCode.TENANT_ACCESS_DENIED.code.toString())
+        request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, denied.javaClass.name)
         errorWriter.write(response, ErrorCode.TENANT_ACCESS_DENIED)
     }
 

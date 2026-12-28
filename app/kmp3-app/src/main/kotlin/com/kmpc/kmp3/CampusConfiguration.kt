@@ -5,6 +5,7 @@ import com.kmpc.contracts.port.StaffDirectoryPort
 import com.kmpc.contracts.response.ApiResponse
 import com.kmpc.contracts.response.BizException
 import com.kmpc.contracts.response.ErrorCode
+import com.kmpc.contracts.security.AccessLogAttributes
 import com.kmpc.contracts.security.AccountPrincipal
 import com.kmpc.contracts.security.CampusContext
 import com.kmpc.identityaccess.infrastructure.catalog.TenantAdminRoleProvisioner
@@ -96,6 +97,7 @@ class CampusConfiguration(private val access: CampusAccess) : WebMvcConfigurer {
                     ?: throw BizException(ErrorCode.PARAM_INVALID)
                 val path = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as? Map<*, *>
                 access.verify(id, path.orEmpty(), request)
+                request.setAttribute(AccessLogAttributes.CAMPUS_ID, id)
                 CampusContext.bind(id)
                 return true
             }

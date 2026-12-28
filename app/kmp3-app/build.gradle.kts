@@ -31,6 +31,7 @@ dependencies {
     implementation(project(":bounded-contexts:attendance"))
     implementation(project(":bounded-contexts:billing"))
     implementation(project(":bounded-contexts:dictionary"))
+    implementation(project(":bounded-contexts:access-log"))
     // OpenAPI 规范生成（**只允许出现在组合根**，由根构建的依赖禁令强制）。
     // 选 springdoc 3.x 而不是 knife4j 官方 starter：后者编译期依赖 springdoc **2.3.0**（Boot 3 线）
     // 与 spring-boot 3.0.4，与本项目的 Spring Boot 4.1.1 + Jackson 3 不同线，装上去只会在运行期炸；

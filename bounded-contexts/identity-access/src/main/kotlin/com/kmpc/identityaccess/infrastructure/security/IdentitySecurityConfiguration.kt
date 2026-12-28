@@ -1,6 +1,7 @@
 package com.kmpc.identityaccess.infrastructure.security
 
 import com.kmpc.contracts.response.ErrorCode
+import com.kmpc.contracts.security.AccessLogAttributes
 import com.kmpc.identityaccess.application.auth.TenantAccessService
 import com.kmpc.identityaccess.application.platform.PlatformAccessService
 import com.kmpc.identityaccess.application.port.JwtCodec
@@ -107,10 +108,14 @@ class IdentitySecurityConfiguration {
             .exceptionHandling { handling ->
                 // 401 与 403 都写**统一返回体**（{code,data,msg}），不再走 Boot 默认的
                 // `{timestamp,status,error,path}`。见 ApiErrorWriter 的 KDoc。
-                handling.authenticationEntryPoint { _, response, _ ->
+                handling.authenticationEntryPoint { request, response, exception ->
+                    request.setAttribute(AccessLogAttributes.ERROR_CODE, ErrorCode.UNAUTHENTICATED.code.toString())
+                    request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, exception.javaClass.name)
                     apiErrorWriter.write(response, ErrorCode.UNAUTHENTICATED)
                 }
-                handling.accessDeniedHandler { _, response, _ ->
+                handling.accessDeniedHandler { request, response, exception ->
+                    request.setAttribute(AccessLogAttributes.ERROR_CODE, ErrorCode.ACCESS_DENIED.code.toString())
+                    request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, exception.javaClass.name)
                     apiErrorWriter.write(response, ErrorCode.ACCESS_DENIED)
                 }
             }

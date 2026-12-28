@@ -17,5 +17,6 @@ include(
     ":bounded-contexts:attendance",
     ":bounded-contexts:billing",
     ":bounded-contexts:dictionary",
+    ":bounded-contexts:access-log",
     ":app:kmp3-app",
 )

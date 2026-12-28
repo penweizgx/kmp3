@@ -3,6 +3,7 @@ package com.kmpc.platform.web
 import com.kmpc.contracts.response.ApiResponse
 import com.kmpc.contracts.response.BizException
 import com.kmpc.contracts.response.ErrorCode
+import com.kmpc.contracts.security.AccessLogAttributes
 import com.kmpc.platform.domain.InvariantViolationException
 import com.kmpc.platform.persistence.tenant.TenantContextMissingException
 import jakarta.servlet.http.HttpServletRequest
@@ -22,6 +23,8 @@ import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 
@@ -235,6 +238,7 @@ class ApiExceptionAdvice {
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(exception: Exception, request: HttpServletRequest): ResponseEntity<ApiResponse<Any?>> {
         log.error("未预期异常 {} {}", request.method, request.requestURI, exception)
+        request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, exception.javaClass.name)
         return respond(ErrorCode.SYSTEM_ERROR)
     }
 
@@ -242,9 +246,13 @@ class ApiExceptionAdvice {
         errorCode: ErrorCode,
         msg: String = errorCode.msg,
         data: Any? = null,
-    ): ResponseEntity<ApiResponse<Any?>> =
-        ResponseEntity.status(HttpStatus.valueOf(errorCode.httpStatus))
+    ): ResponseEntity<ApiResponse<Any?>> {
+        (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.let { req ->
+            req.setAttribute(AccessLogAttributes.ERROR_CODE, errorCode.code.toString())
+        }
+        return ResponseEntity.status(HttpStatus.valueOf(errorCode.httpStatus))
             .body(ApiResponse.fail(errorCode, msg, data))
+    }
 
     private companion object {
         val log = LoggerFactory.getLogger(ApiExceptionAdvice::class.java)

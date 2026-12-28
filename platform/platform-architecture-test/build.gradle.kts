@@ -26,4 +26,5 @@ dependencies {
     testImplementation(project(":bounded-contexts:attendance"))
     testImplementation(project(":bounded-contexts:billing"))
     testImplementation(project(":bounded-contexts:dictionary"))
+    testImplementation(project(":bounded-contexts:access-log"))
 }
