@@ -44,6 +44,26 @@ kmpc:
             phone: "13910010004"
             scope: Oakridge Flagship
             description: Billing, refunds, and reconciliation
+        mobile-accounts:
+          - code: parent
+            role-name: Parent
+            employee-name: Emily Adams
+            phone: "13899990001"
+            password: "${KMPC_DEMO_MOBILE_PASSWORD:kmp3-demo-pass}"
+            scope: Lakeside Garden
+            description: View child profile, attendance, and billing reminders
+          - code: teacher
+            role-name: Classroom Teacher
+            employee-name: Liam Hayes
+            phone: "13910010009"
+            scope: Oakridge Flagship
+            description: Daily roll call and class student roster
+          - code: campus-admin
+            role-name: Campus Director
+            employee-name: Rachel Morgan
+            phone: "13910010003"
+            scope: Oakridge Flagship
+            description: Campus attendance overview and assistance
       "1000002":
         accounts:
           - code: tenant-admin
@@ -82,6 +102,26 @@ kmpc:
             phone: "13910020004"
             scope: 해솔 시범유치원
             description: 원비 수납·환불 및 정산 관리
+        mobile-accounts:
+          - code: parent
+            role-name: 학부모
+            employee-name: 학부모 체험
+            phone: "13899990001"
+            password: "${KMPC_DEMO_MOBILE_PASSWORD:kmp3-demo-pass}"
+            scope: 해솔 시범유치원
+            description: 자녀 정보·출결·원비 알림 확인
+          - code: teacher
+            role-name: 일반교사
+            employee-name: 한도현
+            phone: "13910020009"
+            scope: 해솔 시범유치원
+            description: 반 일일 출결 체크 및 원아 명부
+          - code: campus-admin
+            role-name: 원장/캠퍼스 관리자
+            employee-name: 박수진
+            phone: "13910020003"
+            scope: 해솔 시범유치원
+            description: 전체 반 출결 현황 및 대리 관리
       "1000003":
         accounts:
           - code: tenant-admin
@@ -120,3 +160,23 @@ kmpc:
             phone: "13090000015"
             scope: 启智示范园
             description: 收费、退费与财务对账
+        mobile-accounts:
+          - code: parent
+            role-name: 家长 / 双身份体验
+            employee-name: 陈女士（陈主任）
+            phone: "13899990001"
+            password: "${KMPC_DEMO_MOBILE_PASSWORD:kmp3-demo-pass}"
+            scope: 乐学示范园 · 启智示范园
+            description: 多孩跨校区家长视图与教职工双身份切换
+          - code: teacher
+            role-name: 班级老师
+            employee-name: 王老师
+            phone: "13090000014"
+            scope: 启智示范园
+            description: 负责班级日常点名考勤与花名册联系家长
+          - code: campus-admin
+            role-name: 校区管理员
+            employee-name: 陈园长
+            phone: "13090000012"
+            scope: 启智示范园
+            description: 查看全校班级考勤进度并协助维护考勤

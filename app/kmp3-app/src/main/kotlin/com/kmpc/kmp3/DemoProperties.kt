@@ -32,9 +32,15 @@ class DemoProperties {
     /** 兼容单租户简化配置的顶层账号列表（仅当 `tenants` 未命中且无租户头时回退使用）。 */
     var accounts: MutableList<DemoAccountProperties> = mutableListOf()
 
+    /** 兼容单租户简化配置的移动端演示账号列表（`channel=mobile` 时优先使用）。 */
+    var mobileAccounts: MutableList<DemoAccountProperties> = mutableListOf()
+
     class TenantDemoProperties {
-        /** 该演示租户的快捷演示账号列表。 */
+        /** 该演示租户的快捷演示账号列表（管理台默认读取）。 */
         var accounts: MutableList<DemoAccountProperties> = mutableListOf()
+
+        /** 该演示租户的移动端体验账号列表（含家长、老师、校区管理员；`channel=mobile` 时优先读取）。 */
+        var mobileAccounts: MutableList<DemoAccountProperties> = mutableListOf()
     }
 
     class DemoAccountProperties {

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.ObjectMapper
@@ -190,10 +191,12 @@ class TenantConfigController(
     @GetMapping("/tenant-config")
     fun getTenantConfig(
         @RequestHeader(name = TENANT_HEADER, required = false) rawTenantId: String? = null,
+        @RequestParam(name = "channel", required = false) channel: String? = null,
     ): ApiResponse<TenantConfigResponse?> {
+        val isMobile = channel?.trim().equals(CHANNEL_MOBILE, ignoreCase = true)
         val trimmedHeader = rawTenantId?.trim()?.takeIf { it.isNotEmpty() }
         if (trimmedHeader == null) {
-            val defaultDemo = resolveDefaultDemoConfig() ?: return ApiResponse.ok(null)
+            val defaultDemo = resolveDefaultDemoConfig(isMobile) ?: return ApiResponse.ok(null)
             return ApiResponse.ok(TenantConfigResponse(demo = defaultDemo))
         }
 
@@ -204,31 +207,51 @@ class TenantConfigController(
 
         return ApiResponse.ok(
             tenantConfig.copy(
-                demo = resolveTenantDemoConfig(tenantId.toString()),
+                demo = resolveTenantDemoConfig(tenantId.toString(), isMobile),
             ),
         )
     }
 
-    private fun resolveTenantDemoConfig(tenantKey: String): DemoConfigResponse? {
+    private fun resolveTenantDemoConfig(tenantKey: String, isMobile: Boolean): DemoConfigResponse? {
         if (!demoProperties.enabled) {
             return null
         }
-        val sourceAccounts = demoProperties.tenants[tenantKey]?.accounts ?: return null
+        val tenantDemo = demoProperties.tenants[tenantKey] ?: return null
+        val sourceAccounts = if (isMobile) {
+            tenantDemo.mobileAccounts.ifEmpty {
+                tenantDemo.accounts.filter { it.code.trim() in MOBILE_FALLBACK_CODES }
+            }
+        } else {
+            tenantDemo.accounts
+        }
         return DemoConfigResponse(
             enabled = true,
             accounts = resolveAccounts(sourceAccounts),
         )
     }
 
-    private fun resolveDefaultDemoConfig(): DemoConfigResponse? {
+    private fun resolveDefaultDemoConfig(isMobile: Boolean): DemoConfigResponse? {
         if (!demoProperties.enabled) {
             return null
         }
         val defaultTenantKey = demoProperties.defaultTenantId.trim().takeIf { it.isNotEmpty() }
         val sourceAccounts = if (defaultTenantKey != null && demoProperties.tenants.containsKey(defaultTenantKey)) {
-            demoProperties.tenants[defaultTenantKey]?.accounts.orEmpty()
+            val tenantDemo = demoProperties.tenants.getValue(defaultTenantKey)
+            if (isMobile) {
+                tenantDemo.mobileAccounts.ifEmpty {
+                    tenantDemo.accounts.filter { it.code.trim() in MOBILE_FALLBACK_CODES }
+                }
+            } else {
+                tenantDemo.accounts
+            }
         } else {
-            demoProperties.accounts
+            if (isMobile) {
+                demoProperties.mobileAccounts.ifEmpty {
+                    demoProperties.accounts.filter { it.code.trim() in MOBILE_FALLBACK_CODES }
+                }
+            } else {
+                demoProperties.accounts
+            }
         }
         if (sourceAccounts.isEmpty()) {
             return null
@@ -259,5 +282,7 @@ class TenantConfigController(
 
     private companion object {
         const val TENANT_HEADER = "X-Tenant-Id"
+        const val CHANNEL_MOBILE = "mobile"
+        val MOBILE_FALLBACK_CODES = setOf("campus-admin", "teacher-head", "teacher", "parent", "dual-identity")
     }
 }
