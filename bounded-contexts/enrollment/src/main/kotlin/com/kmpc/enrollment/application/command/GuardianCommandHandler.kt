@@ -1,5 +1,6 @@
 package com.kmpc.enrollment.application.command
 
+import com.kmpc.contracts.port.GuardianTenantIndexPort
 import com.kmpc.enrollment.domain.guardian.GuardianContact
 import com.kmpc.enrollment.domain.guardian.GuardianNumbering
 import com.kmpc.enrollment.domain.guardian.GuardianPhone
@@ -11,6 +12,8 @@ import com.kmpc.enrollment.domain.port.StudentRepository
 import com.kmpc.enrollment.domain.student.studentNotFound
 import com.kmpc.platform.outbox.OutboxRecorder
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 家长联系人命令处理器（EC8~EC10，端点 58~60）：先查端口再动聚合，统一先锁学籍行再加锁重读联系人行。
@@ -23,6 +26,7 @@ open class GuardianCommandHandler(
     private val sequences: GuardianContactNumberSequencePort,
     outbox: OutboxRecorder,
     private val idempotency: EnrollmentCommandIdempotencyStore = NoopEnrollmentCommandIdempotencyStore(),
+    private val guardianTenantIndex: GuardianTenantIndexPort = GuardianTenantIndexPort.NOOP,
 ) : OutboxAwareHandler(outbox) {
 
     /**
@@ -71,6 +75,7 @@ open class GuardianCommandHandler(
             val eventTypes = contact.pendingEvents.map { it::class.simpleName.orEmpty() }
             guardians.save(contact)
             record(contact)
+            scheduleIndexSync(cmd.meta.tenantId, listOf(contact.phone))
             EnrollmentCommandResult(
                 aggregateId = contactId.toString(),
                 version = contact.version,
@@ -129,6 +134,7 @@ open class GuardianCommandHandler(
                     ?.let { duplicateGuardianPhone(contact.studentId, newPhone) }
             }
 
+            val oldPhone = contact.phone
             val event = contact.revise(
                 name = cmd.name,
                 phone = newPhone,
@@ -140,6 +146,7 @@ open class GuardianCommandHandler(
             val eventTypes = contact.pendingEvents.map { it::class.simpleName.orEmpty() }
             guardians.save(contact)
             record(contact)
+            scheduleIndexSync(cmd.meta.tenantId, listOfNotNull(oldPhone, contact.phone))
             EnrollmentCommandResult(
                 aggregateId = contact.contactId.toString(),
                 version = contact.version,
@@ -191,10 +198,12 @@ open class GuardianCommandHandler(
             students.lockForUpdate(located.studentId) ?: studentNotFound(located.studentId)
             val contact = guardians.findByIdForUpdate(cmd.contactId) ?: guardianNotFound(cmd.contactId)
 
+            val removedPhone = contact.phone
             val event = contact.remove(cmd.meta.requestedAt)
             val eventTypes = mutableListOf(event::class.simpleName.orEmpty())
             guardians.save(contact)
             record(contact)
+            scheduleIndexSync(cmd.meta.tenantId, listOf(removedPhone))
             EnrollmentCommandResult(
                 aggregateId = contact.contactId.toString(),
                 version = contact.version,
@@ -208,5 +217,19 @@ open class GuardianCommandHandler(
             version = receipt.version,
             eventTypes = receipt.eventTypes,
         )
+    }
+
+    private fun scheduleIndexSync(tenantId: Long, phones: Collection<String>) {
+        if (guardianTenantIndex === GuardianTenantIndexPort.NOOP || phones.isEmpty()) return
+        val distinct = phones.distinct()
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+                override fun afterCommit() {
+                    guardianTenantIndex.syncPhones(tenantId, distinct)
+                }
+            })
+        } else {
+            guardianTenantIndex.syncPhones(tenantId, distinct)
+        }
     }
 }

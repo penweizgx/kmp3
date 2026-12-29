@@ -6,6 +6,83 @@ import com.kmpc.billing.application.port.Table
 import com.kmpc.contracts.port.BillingStudent
 import java.time.LocalDate
 
+internal fun BillingContext.parentSummary(studentId: Long): com.kmpc.contracts.port.ParentBillingSummaryView {
+    val student = school.student(campusId, studentId)
+        ?: return com.kmpc.contracts.port.ParentBillingSummaryView(
+            studentId = studentId,
+            campusId = campusId,
+            asOfDate = today,
+            overallStatus = "UNASSIGNED",
+            plans = emptyList(),
+            reminders = emptyList(),
+        )
+    val start = LocalDate.of(today.year, 1, 1)
+    val end = today.plusDays(config().renewalNoticeDays.toLong())
+    val account = account(studentId)
+    val allGaps = gaps(student, account, start, end)
+    val gapsBySubject = allGaps.groupBy { it["subjectId"] as Long }
+    val activePlans = account?.let { plans(it.id) }.orEmpty().map { store.read<Plan>(it) }.filter {
+        it.active && today >= it.startDate && (it.endDate == null || today <= it.endDate)
+    }
+
+    val planItems = mutableListOf<com.kmpc.contracts.port.ParentBillingPlanItem>()
+    val statuses = mutableListOf<String>()
+    activePlans.forEach { plan ->
+        val subject = store.read<SubjectInput>(subject(plan.subjectId))
+        val rate = store.read<RateInput>(rate(plan.rateId))
+        val subjectGaps = gapsBySubject[plan.subjectId].orEmpty()
+        val status = when {
+            (plan.agreementCents ?: rate.amountCents) == 0L || plan.pauses.any { today in it.startDate..it.endDate } -> "NOT_REQUIRED"
+            !subject.active || !rate.active -> "UNASSIGNED"
+            subjectGaps.any { it["status"] in setOf("NEVER_PAID", "GAP") } -> "UNPAID"
+            subjectGaps.isNotEmpty() -> "DUE"
+            subject.kind == "QUANTITY" -> "NOT_REQUIRED"
+            else -> "PAID"
+        }
+        statuses += status
+        val paidThrough = subjectGaps.mapNotNull { it["paidThrough"] as? LocalDate }.maxOrNull()
+        planItems += com.kmpc.contracts.port.ParentBillingPlanItem(
+            subjectId = plan.subjectId,
+            subjectName = subject.name,
+            rateName = rate.name,
+            unit = rate.unit,
+            startDate = plan.startDate,
+            endDate = plan.endDate,
+            paidThrough = paidThrough,
+            active = plan.active,
+        )
+    }
+
+    val overallStatus = when {
+        statuses.isEmpty() -> "UNASSIGNED"
+        "UNPAID" in statuses -> "UNPAID"
+        "DUE" in statuses -> "DUE"
+        "PAID" in statuses -> "PAID"
+        "NOT_REQUIRED" in statuses -> "NOT_REQUIRED"
+        else -> "UNASSIGNED"
+    }
+
+    val reminders = allGaps.map { gap ->
+        com.kmpc.contracts.port.ParentBillingReminderItem(
+            subjectId = gap.getValue("subjectId") as Long,
+            subjectName = gap.getValue("subjectName") as String,
+            startDate = gap.getValue("startDate") as LocalDate,
+            endDate = gap.getValue("endDate") as LocalDate,
+            status = gap.getValue("status") as String,
+            suggestedCents = (gap["suggestedCents"] as? Number)?.toLong() ?: 0L,
+        )
+    }
+
+    return com.kmpc.contracts.port.ParentBillingSummaryView(
+        studentId = studentId,
+        campusId = campusId,
+        asOfDate = today,
+        overallStatus = overallStatus,
+        plans = planItems,
+        reminders = reminders,
+    )
+}
+
 internal fun BillingContext.studentList(clazzId: Long?, keyword: String?, departed: Boolean?, index: Int, size: Int) =
     page(students(clazzId, keyword, departed, "campus:read"), index, size)
 

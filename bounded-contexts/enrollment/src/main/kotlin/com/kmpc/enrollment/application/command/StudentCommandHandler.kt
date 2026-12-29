@@ -2,6 +2,7 @@ package com.kmpc.enrollment.application.command
 
 import com.kmpc.contracts.security.CampusContext
 import com.kmpc.contracts.port.ClazzQueryPort
+import com.kmpc.contracts.port.GuardianTenantIndexPort
 import com.kmpc.enrollment.domain.guardian.GuardianContact
 import com.kmpc.enrollment.domain.guardian.GuardianNumbering
 import com.kmpc.enrollment.domain.membership.clazzNotAssignable
@@ -20,6 +21,8 @@ import com.kmpc.enrollment.domain.student.studentNotFound
 import com.kmpc.platform.outbox.OutboxRecorder
 import java.time.LocalDate
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 学籍命令处理器（Phase 3.1 的 EC1~EC7；S1 交付 EC1，S4 交付 EC5，S5 交付 EC7）。
@@ -47,6 +50,7 @@ open class StudentCommandHandler(
     private val guardianSequences: GuardianContactNumberSequencePort,
     outbox: OutboxRecorder,
     private val idempotency: EnrollmentCommandIdempotencyStore = NoopEnrollmentCommandIdempotencyStore(),
+    private val guardianTenantIndex: GuardianTenantIndexPort = GuardianTenantIndexPort.NOOP,
 ) : OutboxAwareHandler(outbox) {
 
     /**
@@ -96,6 +100,7 @@ open class StudentCommandHandler(
             contacts.forEach { guardians.save(it) }
             record(student)
             contacts.forEach { record(it) }
+            scheduleIndexSync(cmd.meta.tenantId, contacts.map { it.phone })
             EnrollmentCommandResult(
                 aggregateId = studentId.toString(),
                 version = student.version,
@@ -285,5 +290,19 @@ open class StudentCommandHandler(
         return students.findLeftCopies(name, birthDate, limit = 1)
             .firstOrNull { it.studentId != selfStudentId }
             ?.let { DuplicateLeftHint(studentId = it.studentId, name = it.name, birthDate = it.birthDate) }
+    }
+
+    private fun scheduleIndexSync(tenantId: Long, phones: Collection<String>) {
+        if (guardianTenantIndex === GuardianTenantIndexPort.NOOP || phones.isEmpty()) return
+        val distinct = phones.distinct()
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+                override fun afterCommit() {
+                    guardianTenantIndex.syncPhones(tenantId, distinct)
+                }
+            })
+        } else {
+            guardianTenantIndex.syncPhones(tenantId, distinct)
+        }
     }
 }

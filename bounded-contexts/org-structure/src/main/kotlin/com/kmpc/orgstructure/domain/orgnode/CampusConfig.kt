@@ -52,6 +52,9 @@ sealed interface CampusConfigValue {
  */
 object CampusConfigRegistry {
     const val STAGE_KEY = "stage"
+    const val PARENT_STUDENT_PROFILE_ENABLED_KEY = "parentStudentProfileEnabled"
+    const val PARENT_ATTENDANCE_ENABLED_KEY = "parentAttendanceEnabled"
+    const val PARENT_BILLING_ENABLED_KEY = "parentBillingEnabled"
 
     val KEYS: List<CampusConfigKey> = listOf(
         CampusConfigKey(
@@ -72,6 +75,24 @@ object CampusConfigRegistry {
             required = false,
             label = "许可证 / 统一社会信用代码",
             maxLength = 64,
+        ),
+        CampusConfigKey(
+            PARENT_STUDENT_PROFILE_ENABLED_KEY,
+            CampusConfigType.BOOL,
+            required = false,
+            label = "家长查看学生档案",
+        ),
+        CampusConfigKey(
+            PARENT_ATTENDANCE_ENABLED_KEY,
+            CampusConfigType.BOOL,
+            required = false,
+            label = "家长查看考勤状况",
+        ),
+        CampusConfigKey(
+            PARENT_BILLING_ENABLED_KEY,
+            CampusConfigType.BOOL,
+            required = false,
+            label = "家长查看财务状态",
         ),
     )
 

@@ -81,6 +81,18 @@ internal class BillingService(
 
     fun context(actor: AccountPrincipal, campusId: Long) = BillingContext(this, actor, campusId)
 
+    fun parentSummary(campusId: Long, studentId: Long, today: LocalDate): com.kmpc.contracts.port.ParentBillingSummaryView {
+        val systemActor = AccountPrincipal(
+            accountId = 0L,
+            tenantId = null,
+            employeeId = null,
+            employeeName = null,
+            authorities = emptySet(),
+            tokenId = "parent-summary",
+        )
+        return BillingContext(this, systemActor, campusId, todayOverride = today).parentSummary(studentId)
+    }
+
     fun now() = clock.instant()
     fun today(actor: AccountPrincipal, campusId: Long): LocalDate {
         val campus = actor.authorities.asSequence().filter { it.startsWith("billing:") }
@@ -104,12 +116,13 @@ internal class BillingContext(
     val service: BillingService,
     val actor: AccountPrincipal,
     val campusId: Long,
+    private val todayOverride: LocalDate? = null,
 ) {
     val store get() = service.store
     val school get() = service.school
     val actorId get() = actor.employeeId ?: actor.accountId
     val actorName get() = actor.employeeName ?: "账号 ${actor.accountId}"
-    val today by lazy { service.today(actor, campusId) }
+    val today by lazy { todayOverride ?: service.today(actor, campusId) }
 
     private val permissions = mutableMapOf<Pair<String, Long?>, Boolean>()
     fun permits(permission: String, clazzId: Long? = null): Boolean = permissions.getOrPut(permission to clazzId) {

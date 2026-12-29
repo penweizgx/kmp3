@@ -6,6 +6,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import com.kmpc.contracts.port.AttendanceEnrollmentQueryPort
 import com.kmpc.contracts.port.ClazzQueryPort
+import com.kmpc.contracts.port.GuardianTenantIndexPort
 import com.kmpc.contracts.port.EnrollmentPort
 import com.kmpc.contracts.port.ResourceCatalogPort
 import com.kmpc.enrollment.application.command.ClazzMembershipCommandHandler
@@ -234,6 +235,7 @@ class EnrollmentAutoConfiguration {
         guardianSequences: GuardianContactNumberSequencePort,
         outbox: OutboxRecorder,
         idempotency: EnrollmentCommandIdempotencyStore,
+        guardianTenantIndex: org.springframework.beans.factory.ObjectProvider<GuardianTenantIndexPort>,
     ): StudentCommandHandler = StudentCommandHandler(
         students = students,
         memberships = memberships,
@@ -244,6 +246,7 @@ class EnrollmentAutoConfiguration {
         guardianSequences = guardianSequences,
         outbox = outbox,
         idempotency = idempotency,
+        guardianTenantIndex = guardianTenantIndex.getIfAvailable { GuardianTenantIndexPort.NOOP },
     )
 
     /**
@@ -416,12 +419,14 @@ class EnrollmentAutoConfiguration {
         sequences: GuardianContactNumberSequencePort,
         outbox: OutboxRecorder,
         idempotency: EnrollmentCommandIdempotencyStore,
+        guardianTenantIndex: org.springframework.beans.factory.ObjectProvider<GuardianTenantIndexPort>,
     ): GuardianCommandHandler = GuardianCommandHandler(
         guardians = guardians,
         students = students,
         sequences = sequences,
         outbox = outbox,
         idempotency = idempotency,
+        guardianTenantIndex = guardianTenantIndex.getIfAvailable { GuardianTenantIndexPort.NOOP },
     )
 
     /**

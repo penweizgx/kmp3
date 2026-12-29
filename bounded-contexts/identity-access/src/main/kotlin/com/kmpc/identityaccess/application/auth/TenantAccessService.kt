@@ -3,13 +3,16 @@ package com.kmpc.identityaccess.application.auth
 import com.kmpc.contracts.response.BizException
 import com.kmpc.contracts.response.ErrorCode
 
+import com.kmpc.contracts.port.ParentDirectoryPort
 import com.kmpc.contracts.port.StaffDirectoryPort
+import com.kmpc.contracts.port.TenantIdentity
 import com.kmpc.contracts.port.TenantViewPort
 import com.kmpc.contracts.vo.PermissionTier
 import com.kmpc.contracts.vo.TenantStatus
 import com.kmpc.identityaccess.application.platform.PlatformAccessService
 import com.kmpc.identityaccess.application.port.RoleRepository
 import com.kmpc.identityaccess.application.port.RoleTemplateRepository
+import com.kmpc.identityaccess.application.port.UserAccountRepository
 import com.kmpc.identityaccess.domain.role.ResourceTree
 import com.kmpc.identityaccess.domain.role.RoleAuthorityResolver
 import com.kmpc.platform.persistence.tenant.TenantContext
@@ -49,6 +52,8 @@ data class TenantAccess(
     /** 本次访问是否以**平台管理员**身份成立（权限来自平台层，而不是员工角色）。 */
     val platformAdmin: Boolean = false,
     val templatePermissions: Map<String, Set<String>>? = null,
+    val phone: String? = null,
+    val identities: Set<TenantIdentity> = setOf(TenantIdentity.STAFF),
 )
 
 /**
@@ -82,6 +87,8 @@ class TenantAccessService(
     private val resourceTree: ResourceTree,
     /** 平台管理员身份的解析入口（无租户头时也要有平台身份，见本类 KDoc）。 */
     private val platformAccess: PlatformAccessService,
+    private val accounts: UserAccountRepository? = null,
+    private val parentDirectory: ParentDirectoryPort = ParentDirectoryPort.NOOP,
 ) {
 
     /**
@@ -118,9 +125,18 @@ class TenantAccessService(
         //    仍然查一次是为了"他恰好也是这里的员工"时能显示出真实的员工身份（审计更准），
         //    代价是一次点查，且只在平台管理员请求上发生。
         val employee = staffDirectory.employeeOf(accountId, tenantId)
-        if (employee == null && !platformAdmin) {
+        val phone = if (parentDirectory !== ParentDirectoryPort.NOOP) {
+            accounts?.findById(accountId)?.phone
+        } else {
+            null
+        }
+        val hasParent = phone != null &&
+            status == TenantStatus.ACTIVE &&
+            parentDirectory.hasActiveGuardianInTenant(phone, tenantId)
+
+        if (employee == null && !platformAdmin && !hasParent) {
             throw TenantAccessDeniedException(
-                "账号在本租户没有有效员工关系：accountId=$accountId tenantId=$tenantId",
+                "账号在本租户没有有效员工或家长关系：accountId=$accountId tenantId=$tenantId",
             )
         }
 
@@ -133,8 +149,14 @@ class TenantAccessService(
             templates.findByCodes(referenced).associateBy { it.templateCode }
         }
         val tenantCodes = resourceTree.bindable().codesOf(PermissionTier.TENANT)
-        val authorities = if (platformAdmin) platformAccess.tenantScopeAuthorities() else {
-            RoleAuthorityResolver.resolve(held, templatesByCode, tenantCodes)
+        val authorities = when {
+            platformAdmin -> platformAccess.tenantScopeAuthorities()
+            employee != null -> RoleAuthorityResolver.resolve(held, templatesByCode, tenantCodes)
+            else -> emptySet()
+        }
+        val identities = buildSet {
+            if (employee != null || platformAdmin) add(TenantIdentity.STAFF)
+            if (hasParent) add(TenantIdentity.PARENT)
         }
 
         return TenantAccess(
@@ -145,6 +167,8 @@ class TenantAccessService(
             authorities = authorities,
             platformAdmin = platformAdmin,
             templatePermissions = templatesByCode.mapValues { (_, template) -> template.currentCodes(tenantCodes) },
+            phone = phone,
+            identities = identities,
         )
     }
 }

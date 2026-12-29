@@ -1,5 +1,6 @@
 package com.kmpc.identityaccess.infrastructure.autoconfigure
 
+import com.kmpc.contracts.port.ParentDirectoryPort
 import com.kmpc.contracts.port.ResourceCatalogPort
 import com.kmpc.contracts.port.PlatformOperatorDirectoryPort
 import com.kmpc.contracts.port.RoleCatalogPort
@@ -409,9 +410,11 @@ class IdentityAccessAutoConfiguration {
     fun identityWorkspaceQueryService(
         staffDirectory: StaffDirectoryPort,
         tenantView: TenantViewPort,
+        parentDirectory: org.springframework.beans.factory.ObjectProvider<ParentDirectoryPort>,
     ): WorkspaceQueryService = WorkspaceQueryService(
         staffDirectory = staffDirectory,
         tenantView = tenantView,
+        parentDirectory = parentDirectory.getIfAvailable { ParentDirectoryPort.NOOP },
     )
 
     /**
@@ -466,6 +469,8 @@ class IdentityAccessAutoConfiguration {
         templates: RoleTemplateRepository,
         resourceTree: ResourceTree,
         platformAccess: PlatformAccessService,
+        accounts: UserAccountRepository,
+        parentDirectory: org.springframework.beans.factory.ObjectProvider<ParentDirectoryPort>,
     ): TenantAccessService = TenantAccessService(
         staffDirectory = staffDirectory,
         tenantView = tenantView,
@@ -473,6 +478,8 @@ class IdentityAccessAutoConfiguration {
         templates = templates,
         resourceTree = resourceTree,
         platformAccess = platformAccess,
+        accounts = accounts,
+        parentDirectory = parentDirectory.getIfAvailable { ParentDirectoryPort.NOOP },
     )
 
     @Bean

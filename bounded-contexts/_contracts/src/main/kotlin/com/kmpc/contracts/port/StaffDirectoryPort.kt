@@ -117,6 +117,8 @@ data class WorkspaceBrief(
      * 但客户端应当把它显示出来（`CLOSED` 不出现：进不去）。
      */
     val tenantStatus: TenantStatus? = null,
+    /** 账号在该租户下拥有的身份集合（STAFF / PARENT）。 */
+    val identities: List<TenantIdentity> = listOf(TenantIdentity.STAFF),
 )
 
 /**

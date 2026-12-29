@@ -105,6 +105,27 @@ class CampusConfigTest {
         assertNull(CampusConfigRegistry.parseRaw("capacity", null), "非必填键传 null = 清空，返回 null")
     }
 
+    @Test
+    fun `家长端三大模块开关为 BOOL 非必填键并拒绝非布尔值`() {
+        val parentKeys = listOf(
+            CampusConfigRegistry.PARENT_STUDENT_PROFILE_ENABLED_KEY,
+            CampusConfigRegistry.PARENT_ATTENDANCE_ENABLED_KEY,
+            CampusConfigRegistry.PARENT_BILLING_ENABLED_KEY,
+        )
+        parentKeys.forEach { key ->
+            val def = CampusConfigRegistry.require(key)
+            assertEquals(CampusConfigType.BOOL, def.type)
+            assertEquals(false, def.required)
+            assertEquals(false, def.reserved)
+            assertEquals(CampusConfigValue.BooleanValue(true), CampusConfigRegistry.parseRaw(key, true))
+            assertEquals(CampusConfigValue.BooleanValue(false), CampusConfigRegistry.parseRaw(key, false))
+            assertNull(CampusConfigRegistry.parseRaw(key, null))
+            assertFailsWith<InvalidCampusConfigValueException> {
+                CampusConfigRegistry.parseRaw(key, "true")
+            }
+        }
+    }
+
     // ── 聚合：reviseConfig ────────────────────────────────────────────────────
 
     @Test

@@ -80,7 +80,7 @@ class AuthenticateService(
 
             account to platformAccess.isOperator(account.id)
         }
-        val workspaces = workspaces.workspacesOf(account.id, platformAdmin)
+        val workspaces = workspaces.workspacesOf(account.id, account.phone, platformAdmin)
         return AuthenticatedSession(account.id, account.phone, workspaces, tokens.issuePair(account.id), platformAdmin)
     }
 
@@ -104,7 +104,7 @@ class AuthenticateService(
 
             account to platformAccess.isOperator(account.id)
         }
-        val workspaces = workspaces.workspacesOf(account.id, platformAdmin)
+        val workspaces = workspaces.workspacesOf(account.id, account.phone, platformAdmin)
         return AuthenticatedSession(account.id, account.phone, workspaces, tokens.rotate(claims, account.id), platformAdmin)
     }
 

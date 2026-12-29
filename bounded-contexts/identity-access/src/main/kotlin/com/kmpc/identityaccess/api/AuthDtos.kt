@@ -1,5 +1,6 @@
 package com.kmpc.identityaccess.api
 
+import com.kmpc.contracts.port.TenantIdentity
 import com.kmpc.contracts.port.WorkspaceBrief
 import com.kmpc.contracts.vo.TenantStatus
 import java.time.Instant
@@ -123,6 +124,7 @@ data class WorkspaceResponse(
      * `CLOSED` 不会出现：进不去。
      */
     val tenantStatus: TenantStatus? = null,
+    val identities: List<TenantIdentity> = listOf(TenantIdentity.STAFF),
 ) {
     companion object {
         /** 由 `_contracts` 的快照转换（协议层转换集中在此，便于一眼看出对外暴露了哪些字段）。 */
@@ -134,6 +136,7 @@ data class WorkspaceResponse(
             unitName = brief.unitName,
             platformAdmin = brief.platformAdmin,
             tenantStatus = brief.tenantStatus,
+            identities = brief.identities,
         )
     }
 }
@@ -188,6 +191,8 @@ data class CurrentTenantResponse(
     val employeeName: String?,
     /** 本次请求是否以平台管理员身份进入该租户。 */
     val platformAdmin: Boolean = false,
+    /** 本次请求在当前租户下拥有的有效身份集合（STAFF / PARENT）。 */
+    val identities: List<TenantIdentity> = listOf(TenantIdentity.STAFF),
 )
 
 /** 错误响应：`code` 是稳定的机器可读标识，`message` 是给人看的中文说明。 */

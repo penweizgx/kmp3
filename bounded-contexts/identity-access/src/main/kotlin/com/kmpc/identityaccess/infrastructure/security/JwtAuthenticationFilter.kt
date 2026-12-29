@@ -204,6 +204,8 @@ class JwtAuthenticationFilter(
             tokenId = claims.jwtId,
             platformAdmin = platformAdmin,
             templatePermissions = access?.templatePermissions,
+            phone = access?.phone,
+            identities = access?.identities.orEmpty(),
         )
 
     /**

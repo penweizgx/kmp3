@@ -45,18 +45,17 @@ class IdentityController(
                 disabled = profile.disabled,
                 registeredAt = profile.registeredAt,
                 platformAdmin = principal.platformAdmin,
-                workspaces = workspaces.workspacesOf(principal.accountId, principal.platformAdmin)
+                workspaces = workspaces.workspacesOf(principal.accountId, profile.phone, principal.platformAdmin)
                     .map { WorkspaceResponse.of(it) },
                 currentTenant = principal.tenantId?.let { tenantId ->
                     CurrentTenantResponse(
                         tenantId = tenantId,
-                        // 员工身份**可以为 null**：平台管理员进入一个自己没有员工档案的租户时
-                        // 就是这种情况（见 TenantAccess 的 KDoc 表格）。旧实现在这里
-                        // `requireNotNull`（把"必然有员工身份"当成不变量），平台管理员一来
-                        // 它就会变成 500——因此改成如实转述。
+                        // 员工身份**可以为 null**：平台管理员进入一个自己没有员工档案的租户时，
+                        // 或纯家长身份进入租户时均为 null。
                         employeeId = principal.employeeId,
                         employeeName = principal.employeeName,
                         platformAdmin = principal.platformAdmin,
+                        identities = principal.identities.sorted(),
                     )
                 },
                 authorities = principal.authorities,
