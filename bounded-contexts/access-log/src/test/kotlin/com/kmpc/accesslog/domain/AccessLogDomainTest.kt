@@ -115,6 +115,26 @@ class AccessLogDomainTest {
         assertEquals(IpRegion.UNKNOWN, service.lookup("8.8.8.8"))
     }
 
+    @Test
+    fun `真实官方 ip2region xdb 文件能准确解析公网 IP 区域`() {
+        val xdbFile = java.io.File("../../app/kmp3-app/src/main/resources/ip2region/ip2region.xdb")
+        assertTrue(xdbFile.isFile, "缺少官方 ip2region.xdb 文件：${xdbFile.absolutePath}")
+        val service = Ip2RegionLookupService(ipResolver, Ip2RegionXdbSearcher(xdbFile.readBytes()))
+
+        val cn = service.lookup("171.88.163.173")
+        println("171.88.163.173 => $cn")
+        assertEquals("中国", cn.country)
+        assertEquals("四川省", cn.province)
+        assertEquals("成都市", cn.city)
+        assertEquals("电信", cn.isp)
+
+        val other = service.lookup("152.67.152.24")
+        println("152.67.152.24 => $other")
+        assertEquals("United Kingdom", other.country)
+        assertEquals("England", other.province)
+        assertEquals("London", other.city)
+    }
+
     /** 构造符合 ip2region v2 规范的最小内存 xdb 字节数组用于单测。 */
     private fun buildMinimalXdb(startIp: String, endIp: String, regionRaw: String): ByteArray {
         val regionBytes = regionRaw.toByteArray(StandardCharsets.UTF_8)

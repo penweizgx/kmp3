@@ -30,19 +30,40 @@ data class IpRegion(
         val UNKNOWN = IpRegion()
         val INTERNAL = IpRegion(country = "内网IP", province = "内网IP", city = "内网IP", isp = "内网IP")
 
-        /** 解析标准 ip2region 五段格式 `国家|区域|省份|城市|ISP`。 */
+        /**
+         * 兼容解析新旧两版 ip2region 五段格式：
+         * - 新版 `ip2region_v4.xdb`：`国家|省份|城市|ISP|ISO国家码`（如 `中国|四川省|成都市|电信|CN`）
+         * - 旧版 `ip2region.xdb`：`国家|区域(0)|省份|城市|ISP`（如 `中国|0|江苏省|南京市|电信`）
+         */
         fun parseRaw(raw: String?): IpRegion {
             if (raw.isNullOrBlank()) return UNKNOWN
             val parts = raw.split('|')
-            if (parts.size < 5) return UNKNOWN
-            fun clean(index: Int): String? = parts[index].trim().takeIf { it.isNotEmpty() && it != "0" }
-            return IpRegion(
-                country = clean(0),
-                province = clean(2),
-                city = clean(3),
-                isp = clean(4),
-            )
+            if (parts.size < 4) return UNKNOWN
+            fun clean(index: Int): String? =
+                parts.getOrNull(index)?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
+
+            val fifth = parts.getOrNull(4)?.trim().orEmpty()
+            val second = parts.getOrNull(1)?.trim().orEmpty()
+            val isV4Schema = ISO_COUNTRY_CODE.matches(fifth) || (second.isNotEmpty() && second != "0")
+
+            return if (isV4Schema) {
+                IpRegion(
+                    country = clean(0),
+                    province = clean(1),
+                    city = clean(2),
+                    isp = clean(3),
+                )
+            } else {
+                IpRegion(
+                    country = clean(0),
+                    province = clean(2),
+                    city = clean(3),
+                    isp = clean(4),
+                )
+            }
         }
+
+        private val ISO_COUNTRY_CODE = Regex("^[A-Z]{2}$")
     }
 }
 
