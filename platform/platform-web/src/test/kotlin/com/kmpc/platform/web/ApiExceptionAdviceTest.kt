@@ -262,6 +262,94 @@ class ApiExceptionAdviceTest {
             jsonPath("$.data.name") { value("张三") }
         }
     }
+
+    @Test
+    fun `登录失败异常按 Accept-Language 返回对应语言文案`() {
+        mockMvc.get("/probe/auth-failed") {
+            header("Accept-Language", "zh-CN")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.AUTHENTICATION_FAILED.code) }
+            jsonPath("$.msg") { value("手机号或口令不正确，或账号已被禁用") }
+        }
+
+        mockMvc.get("/probe/auth-failed") {
+            header("Accept-Language", "en-US")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.AUTHENTICATION_FAILED.code) }
+            jsonPath("$.msg") { value("Invalid phone number or password, or the account is disabled") }
+        }
+
+        mockMvc.get("/probe/auth-failed") {
+            header("Accept-Language", "ko-KR,ko;q=0.9,en-US;q=0.8")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.AUTHENTICATION_FAILED.code) }
+            jsonPath("$.msg") { value("휴대폰 번호 또는 비밀번호가 올바르지 않거나 계정이 비활성화되었습니다") }
+        }
+    }
+
+    @Test
+    fun `英文环境下带参数业务异常、不变量异常、参数校验和协议异常均返回英文`() {
+        mockMvc.get("/probe/biz-keyed") {
+            header("Accept-Language", "en-US")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.EMPLOYEE_NOT_FOUND.code) }
+            jsonPath("$.msg") { value("Employee not found: 100000199999") }
+        }
+
+        mockMvc.get("/probe/biz") {
+            header("Accept-Language", "en-US")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.EMPLOYEE_NOT_FOUND.code) }
+            jsonPath("$.msg") { value("Employee not found") }
+        }
+
+        mockMvc.get("/probe/invariant-keyed") {
+            header("Accept-Language", "en-US")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.INVARIANT_VIOLATED.code) }
+            jsonPath("$.msg") { value("Phone number cannot be blank") }
+        }
+
+        mockMvc.get("/probe/missing-param") {
+            header("Accept-Language", "en-US")
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.PARAM_INVALID.code) }
+            jsonPath("$.msg") { value("Missing required parameter: count") }
+        }
+
+        mockMvc.post("/probe/body") {
+            header("Accept-Language", "en-US")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"name":""}"""
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(ErrorCode.PARAM_INVALID.code) }
+            jsonPath("$.msg") { value(org.hamcrest.Matchers.startsWith("Parameter validation failed: ")) }
+        }
+
+        mockMvc.get("/probe/denied") {
+            header("Accept-Language", "ko-KR")
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value(ErrorCode.ACCESS_DENIED.code) }
+            jsonPath("$.msg") { value("권한이 없습니다: 이 작업을 수행할 권한 코드가 없습니다") }
+        }
+
+        mockMvc.get("/probe/unexpected") {
+            header("Accept-Language", "en-US")
+        }.andExpect {
+            status { isInternalServerError() }
+            jsonPath("$.code") { value(ErrorCode.SYSTEM_ERROR.code) }
+            jsonPath("$.msg") { value("Internal server error: please try again later or contact the administrator") }
+        }
+    }
 }
 
 /**
@@ -291,6 +379,20 @@ class AdviceProbeController {
 
     @GetMapping("/biz")
     fun biz(): Nothing = throw BizException(ErrorCode.EMPLOYEE_NOT_FOUND, "员工不存在：100000199999")
+
+    @GetMapping("/biz-keyed")
+    fun bizKeyed(): Nothing = throw BizException(
+        errorCode = ErrorCode.EMPLOYEE_NOT_FOUND,
+        message = "员工不存在：100000199999",
+        messageKey = "error.employee_not_found.detail",
+        messageArgs = arrayOf(100000199999L),
+    )
+
+    @GetMapping("/auth-failed")
+    fun authFailed(): Nothing = throw BizException(ErrorCode.AUTHENTICATION_FAILED)
+
+    @GetMapping("/invariant-keyed")
+    fun invariantKeyed(): Nothing = throw InvariantViolationException("手机号不能为空", "domain.phone.blank")
 
     @GetMapping("/biz-with-data")
     fun bizWithData(): Nothing = throw BizException(

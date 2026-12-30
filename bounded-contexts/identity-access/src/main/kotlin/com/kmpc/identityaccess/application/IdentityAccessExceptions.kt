@@ -18,7 +18,9 @@ sealed class IdentityAccessException(
     errorCode: ErrorCode,
     message: String = errorCode.msg,
     cause: Throwable? = null,
-) : BizException(errorCode, message, cause = cause)
+    messageKey: String? = null,
+    messageArgs: Array<out Any> = emptyArray(),
+) : BizException(errorCode, message, cause = cause, messageKey = messageKey, messageArgs = messageArgs)
 
 /**
  * 手机号已被注册（R1）。
@@ -28,7 +30,13 @@ sealed class IdentityAccessException(
  * 否则"并发注册"会以裸的数据库约束异常暴露给用户。
  */
 class PhoneAlreadyRegisteredException(val phone: String, cause: Throwable? = null) :
-    IdentityAccessException(ErrorCode.PHONE_ALREADY_REGISTERED, "该手机号已注册：$phone", cause)
+    IdentityAccessException(
+        ErrorCode.PHONE_ALREADY_REGISTERED,
+        "该手机号已注册：$phone",
+        cause,
+        messageKey = "error.phone_already_registered.detail",
+        messageArgs = arrayOf(phone),
+    )
 
 /**
  * 认证失败（账号不存在或口令不匹配）。
@@ -56,11 +64,20 @@ class AccountDisabledException(val accountId: Long) :
  * 最后都是在翻运维配置而不是翻用户操作。
  */
 class InvalidVerificationCodeException(val phone: String) :
-    IdentityAccessException(ErrorCode.VERIFICATION_CODE_INVALID, "短信验证码不正确或已过期")
+    IdentityAccessException(
+        ErrorCode.VERIFICATION_CODE_INVALID,
+        "短信验证码不正确或已过期",
+        messageKey = ErrorCode.VERIFICATION_CODE_INVALID.messageKey,
+    )
 
 /** 账号不存在（受保护端点里出现时表示令牌指向一个已被删除的账号）。 */
 class AccountNotFoundException(val accountId: Long) :
-    IdentityAccessException(ErrorCode.ACCOUNT_NOT_FOUND, "账号不存在：$accountId")
+    IdentityAccessException(
+        ErrorCode.ACCOUNT_NOT_FOUND,
+        "账号不存在：$accountId",
+        messageKey = "error.account_not_found.detail",
+        messageArgs = arrayOf(accountId),
+    )
 
 /** 角色不存在（按 code 查找失败）。 */
 /**
@@ -70,11 +87,21 @@ class AccountNotFoundException(val accountId: Long) :
  * 两种入口都抛本异常，报错里带上调用方实际用的那个引用才好排查。
  */
 class RoleNotFoundException(val roleRef: String) :
-    IdentityAccessException(ErrorCode.ROLE_NOT_FOUND, "角色不存在：$roleRef")
+    IdentityAccessException(
+        ErrorCode.ROLE_NOT_FOUND,
+        "角色不存在：$roleRef",
+        messageKey = "error.role_not_found.detail",
+        messageArgs = arrayOf(roleRef),
+    )
 
 /** 角色 code 在该租户内已存在（蓝图 C9：Define 校验「角色code已存在」）。 */
 class RoleCodeAlreadyExistsException(val code: String) :
-    IdentityAccessException(ErrorCode.ROLE_CODE_ALREADY_EXISTS, "角色 code 已存在：$code")
+    IdentityAccessException(
+        ErrorCode.ROLE_CODE_ALREADY_EXISTS,
+        "角色 code 已存在：$code",
+        messageKey = "error.role_code_already_exists.detail",
+        messageArgs = arrayOf(code),
+    )
 
 /**
  * 角色模板不存在（2026-10-03，S2：采用/恢复默认/定制守卫都要读模板行）。
@@ -90,7 +117,12 @@ class RoleCodeAlreadyExistsException(val code: String) :
  * "代码（角色 xxx 引用的模板不存在）"这样带上下文的描述。
  */
 class RoleTemplateNotFoundException(val templateRef: String) :
-    IdentityAccessException(ErrorCode.ROLE_TEMPLATE_NOT_FOUND, "角色模板不存在：$templateRef")
+    IdentityAccessException(
+        ErrorCode.ROLE_TEMPLATE_NOT_FOUND,
+        "角色模板不存在：$templateRef",
+        messageKey = "error.role_template_not_found.detail",
+        messageArgs = arrayOf(templateRef),
+    )
 
 /**
  * 角色模板**标识**已被占用（2026-11-04，PC1 定义入口）。
@@ -103,7 +135,12 @@ class RoleTemplateNotFoundException(val templateRef: String) :
  * 标识被复用会让"同一个标识在不同时间指向两个角色"这件事在事件流里不可分辨。
  */
 class RoleTemplateCodeAlreadyExistsException(val templateCode: String) :
-    IdentityAccessException(ErrorCode.ROLE_TEMPLATE_CODE_ALREADY_EXISTS, "角色模板标识已存在：$templateCode")
+    IdentityAccessException(
+        ErrorCode.ROLE_TEMPLATE_CODE_ALREADY_EXISTS,
+        "角色模板标识已存在：$templateCode",
+        messageKey = "error.role_template_code_already_exists.detail",
+        messageArgs = arrayOf(templateCode),
+    )
 
 /** 越权操作（如禁用自身）。 */
 class OperationNotPermittedException(message: String) :

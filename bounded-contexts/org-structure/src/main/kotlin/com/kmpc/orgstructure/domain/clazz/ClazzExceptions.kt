@@ -11,7 +11,12 @@ import com.kmpc.contracts.response.ErrorCode
  * 与适配器为了报这个错而反向依赖入站协议（与 `NodeNotFoundException` 同一条理由）。
  */
 class ClazzNotFoundException(clazzId: Long) :
-    BizException(ErrorCode.CLAZZ_NOT_FOUND, "班级不存在：$clazzId")
+    BizException(
+        ErrorCode.CLAZZ_NOT_FOUND,
+        "班级不存在：$clazzId",
+        messageKey = "error.clazz_not_found.detail",
+        messageArgs = arrayOf(clazzId),
+    )
 
 /**
  * 班级引用的学期不存在（`20004`）。
@@ -20,7 +25,12 @@ class ClazzNotFoundException(clazzId: Long) :
  * 因此"学期不存在"必须响亮失败：静默跳过会让班级落进一个无法解释的年级。
  */
 class ClazzTermNotFoundException(termId: Long) :
-    BizException(ErrorCode.ACADEMIC_TERM_NOT_FOUND, "学期不存在：$termId")
+    BizException(
+        ErrorCode.ACADEMIC_TERM_NOT_FOUND,
+        "学期不存在：$termId",
+        messageKey = "error.academic_term_not_found.detail",
+        messageArgs = arrayOf(termId),
+    )
 
 /**
  * 年级不在校区年级域内（`20011`）。

@@ -34,10 +34,12 @@ import org.springframework.web.servlet.resource.NoResourceFoundException
  * 完整分工与收敛背景见 `docs/backend/design-notes/platform-and-app.md` §1.1。
  */
 @RestControllerAdvice
-class ApiExceptionAdvice {
+class ApiExceptionAdvice(
+    private val messageResolver: ApiMessageResolver = ApiMessageResolver.default(),
+) {
 
     /**
-     * 业务异常：错误码、状态码、文案全部由异常自带。
+     * 业务异常：错误码、状态码、文案全部由异常自带，并按请求语言解析国际化文案。
      *
      * 不打堆栈：业务异常是**预期内**的控制流（"员工不存在"不是故障），
      * 打 ERROR 会让日志里真正的故障被淹没。用 INFO 记一行，够排查"谁拒的、拒了什么"。
@@ -51,7 +53,13 @@ class ApiExceptionAdvice {
             exception.errorCode,
             exception.message,
         )
-        return respond(exception.errorCode, exception.message, exception.data)
+        val locale = messageResolver.resolveLocale(request)
+        return respond(
+            exception.errorCode,
+            messageResolver.resolveBizException(exception, locale),
+            exception.data,
+            request,
+        )
     }
 
     /**
@@ -67,7 +75,12 @@ class ApiExceptionAdvice {
         request: HttpServletRequest,
     ): ResponseEntity<ApiResponse<Any?>> {
         log.info("不变量被拒绝 {} {}：{}", request.method, request.requestURI, exception.message)
-        return respond(ErrorCode.INVARIANT_VIOLATED, exception.message ?: ErrorCode.INVARIANT_VIOLATED.msg)
+        val locale = messageResolver.resolveLocale(request)
+        return respond(
+            ErrorCode.INVARIANT_VIOLATED,
+            messageResolver.resolveInvariantException(exception, locale),
+            request = request,
+        )
     }
 
     /**
@@ -79,8 +92,15 @@ class ApiExceptionAdvice {
     @ExceptionHandler(TenantContextMissingException::class)
     fun handleTenantContextMissing(
         exception: TenantContextMissingException,
-    ): ResponseEntity<ApiResponse<Any?>> =
-        respond(ErrorCode.TENANT_CONTEXT_MISSING, exception.message ?: ErrorCode.TENANT_CONTEXT_MISSING.msg)
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> {
+        val locale = messageResolver.resolveLocale(request)
+        return respond(
+            ErrorCode.TENANT_CONTEXT_MISSING,
+            messageResolver.resolveTenantContextMissing(exception.message, locale),
+            request = request,
+        )
+    }
 
     /**
      * `@Valid` 校验失败 → 400，字段级原因进 `data.fieldErrors`。
@@ -89,12 +109,15 @@ class ApiExceptionAdvice {
      * 放 `data` 而不是拼进 `msg`——`msg` 是给人读的一句话，不该被客户端解析。
      */
     @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun handleValidation(exception: MethodArgumentNotValidException): ResponseEntity<ApiResponse<Any?>> {
+    fun handleValidation(
+        exception: MethodArgumentNotValidException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> {
+        val locale = messageResolver.resolveLocale(request)
         val fieldErrors = exception.bindingResult.fieldErrors
-            .associate { it.field to (it.defaultMessage ?: "不合法") }
-        val msg = ErrorCode.PARAM_INVALID.msg + "：" +
-            fieldErrors.entries.joinToString("；") { "${it.key} ${it.value}" }
-        return respond(ErrorCode.PARAM_INVALID, msg, mapOf("fieldErrors" to fieldErrors))
+            .associate { it.field to messageResolver.resolve(it, locale) }
+        val msg = messageResolver.resolveValidationSummary(fieldErrors, locale)
+        return respond(ErrorCode.PARAM_INVALID, msg, mapOf("fieldErrors" to fieldErrors), request)
     }
 
     /**
@@ -110,11 +133,18 @@ class ApiExceptionAdvice {
     @ExceptionHandler(ConstraintViolationException::class)
     fun handleConstraintViolation(
         exception: ConstraintViolationException,
+        request: HttpServletRequest,
     ): ResponseEntity<ApiResponse<Any?>> {
+        val locale = messageResolver.resolveLocale(request)
         val fieldErrors = exception.constraintViolations.associate {
             it.propertyPath.toString() to it.message
         }
-        return respond(ErrorCode.PARAM_INVALID, ErrorCode.PARAM_INVALID.msg, mapOf("fieldErrors" to fieldErrors))
+        return respond(
+            ErrorCode.PARAM_INVALID,
+            messageResolver.resolve(ErrorCode.PARAM_INVALID, locale),
+            mapOf("fieldErrors" to fieldErrors),
+            request,
+        )
     }
 
     /**
@@ -126,12 +156,20 @@ class ApiExceptionAdvice {
     @ExceptionHandler(HandlerMethodValidationException::class)
     fun handleMethodValidation(
         exception: HandlerMethodValidationException,
+        request: HttpServletRequest,
     ): ResponseEntity<ApiResponse<Any?>> {
+        val locale = messageResolver.resolveLocale(request)
+        val defaultName = messageResolver.defaultParamName(locale)
         val fieldErrors = exception.parameterValidationResults.flatMap { result ->
-            val name = result.methodParameter.parameterName ?: "参数"
-            result.resolvableErrors.map { name to (it.defaultMessage ?: "不合法") }
+            val name = result.methodParameter.parameterName ?: defaultName
+            result.resolvableErrors.map { name to messageResolver.resolve(it, locale) }
         }.toMap()
-        return respond(ErrorCode.PARAM_INVALID, ErrorCode.PARAM_INVALID.msg, mapOf("fieldErrors" to fieldErrors))
+        return respond(
+            ErrorCode.PARAM_INVALID,
+            messageResolver.resolve(ErrorCode.PARAM_INVALID, locale),
+            mapOf("fieldErrors" to fieldErrors),
+            request,
+        )
     }
 
     /**
@@ -143,18 +181,39 @@ class ApiExceptionAdvice {
      * Boot 的默认处理器本来会给 400，加了兜底反而变 500。
      */
     @ExceptionHandler(ServletRequestBindingException::class, TypeMismatchException::class)
-    fun handleBindingFailure(exception: Exception): ResponseEntity<ApiResponse<Any?>> =
-        respond(ErrorCode.PARAM_INVALID, exception.message ?: ErrorCode.PARAM_INVALID.msg)
+    fun handleBindingFailure(
+        exception: Exception,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> {
+        val locale = messageResolver.resolveLocale(request)
+        return respond(
+            ErrorCode.PARAM_INVALID,
+            messageResolver.resolveBindingFailure(exception, locale),
+            request = request,
+        )
+    }
 
     /** 请求体不可解析（JSON 语法错、类型不匹配）→ 400。 */
     @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun handleUnreadableBody(exception: HttpMessageNotReadableException): ResponseEntity<ApiResponse<Any?>> =
-        respond(ErrorCode.REQUEST_BODY_UNREADABLE, ErrorCode.REQUEST_BODY_UNREADABLE.msg)
+    fun handleUnreadableBody(
+        exception: HttpMessageNotReadableException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> =
+        respondLocalized(ErrorCode.REQUEST_BODY_UNREADABLE, request)
 
-    /** 参数本身不合法（`IllegalArgumentException`）→ 400，沿用异常自带文案（更具体）。 */
+    /** 参数本身不合法（`IllegalArgumentException`）→ 400，中文环境沿用异常自带文案，非中文环境返回国际化文案。 */
     @ExceptionHandler(IllegalArgumentException::class)
-    fun handleIllegalArgument(exception: IllegalArgumentException): ResponseEntity<ApiResponse<Any?>> =
-        respond(ErrorCode.ILLEGAL_ARGUMENT, exception.message ?: ErrorCode.ILLEGAL_ARGUMENT.msg)
+    fun handleIllegalArgument(
+        exception: IllegalArgumentException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> {
+        val locale = messageResolver.resolveLocale(request)
+        return respond(
+            ErrorCode.ILLEGAL_ARGUMENT,
+            messageResolver.resolveIllegalArgument(exception.message, locale),
+            request = request,
+        )
+    }
 
     /**
      * `@PreAuthorize` 拒绝 → 403。
@@ -171,45 +230,57 @@ class ApiExceptionAdvice {
     fun handleAccessDenied(exception: AccessDeniedException, request: HttpServletRequest):
         ResponseEntity<ApiResponse<Any?>> {
         log.warn("拒绝越权访问 {} {}：{}", request.method, request.requestURI, exception.message)
-        return respond(ErrorCode.ACCESS_DENIED)
+        return respondLocalized(ErrorCode.ACCESS_DENIED, request)
     }
 
     /**
      * 认证异常 → 401（兜底：正常路径由安全链的入口点直接写响应，走不到这里）。
      */
     @ExceptionHandler(AuthenticationException::class)
-    fun handleAuthentication(exception: AuthenticationException): ResponseEntity<ApiResponse<Any?>> {
+    fun handleAuthentication(
+        exception: AuthenticationException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> {
         log.warn("认证失败：{}", exception.message)
-        return respond(ErrorCode.UNAUTHENTICATED)
+        return respondLocalized(ErrorCode.UNAUTHENTICATED, request)
     }
 
     /** 路径没有对应端点 → 404（**不是 401**："路径写错"与"没资格看"必须能区分）。 */
     @ExceptionHandler(NoResourceFoundException::class)
-    fun handleNoEndpoint(): ResponseEntity<ApiResponse<Any?>> = respond(ErrorCode.ENDPOINT_NOT_FOUND)
+    fun handleNoEndpoint(request: HttpServletRequest): ResponseEntity<ApiResponse<Any?>> =
+        respondLocalized(ErrorCode.ENDPOINT_NOT_FOUND, request)
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
-    fun handleMethodNotAllowed(): ResponseEntity<ApiResponse<Any?>> = respond(ErrorCode.METHOD_NOT_ALLOWED)
+    fun handleMethodNotAllowed(request: HttpServletRequest): ResponseEntity<ApiResponse<Any?>> =
+        respondLocalized(ErrorCode.METHOD_NOT_ALLOWED, request)
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException::class)
-    fun handleMediaType(): ResponseEntity<ApiResponse<Any?>> = respond(ErrorCode.MEDIA_TYPE_NOT_SUPPORTED)
+    fun handleMediaType(request: HttpServletRequest): ResponseEntity<ApiResponse<Any?>> =
+        respondLocalized(ErrorCode.MEDIA_TYPE_NOT_SUPPORTED, request)
 
-    /** 乐观锁冲突 → 409（可重试）。 */
+    /** 乐观锁冲突 → 400（可重试）。 */
     @ExceptionHandler(OptimisticLockingFailureException::class)
-    fun handleOptimisticLock(exception: OptimisticLockingFailureException): ResponseEntity<ApiResponse<Any?>> {
+    fun handleOptimisticLock(
+        exception: OptimisticLockingFailureException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> {
         log.warn("并发写冲突：{}", exception.message)
-        return respond(ErrorCode.OPTIMISTIC_LOCK_CONFLICT)
+        return respondLocalized(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, request)
     }
 
     /**
-     * 数据完整性冲突（唯一键、外键）→ 409。
+     * 数据完整性冲突（唯一键、外键）→ 400。
      *
      * 这类异常是**数据库**发现的，因此文案只能是通用的一句；具体是哪条约束看服务端日志。
      * 刻意不把 SQL 错误原文回给调用方（含表名与列名）。
      */
     @ExceptionHandler(DataIntegrityViolationException::class)
-    fun handleDataIntegrity(exception: DataIntegrityViolationException): ResponseEntity<ApiResponse<Any?>> {
+    fun handleDataIntegrity(
+        exception: DataIntegrityViolationException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiResponse<Any?>> {
         log.warn("数据完整性冲突：{}", exception.mostSpecificCause.message)
-        return respond(ErrorCode.OPTIMISTIC_LOCK_CONFLICT)
+        return respondLocalized(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, request)
     }
 
     /**
@@ -239,17 +310,27 @@ class ApiExceptionAdvice {
     fun handleUnexpected(exception: Exception, request: HttpServletRequest): ResponseEntity<ApiResponse<Any?>> {
         log.error("未预期异常 {} {}", request.method, request.requestURI, exception)
         request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, exception.javaClass.name)
-        return respond(ErrorCode.SYSTEM_ERROR)
+        return respondLocalized(ErrorCode.SYSTEM_ERROR, request)
+    }
+
+    private fun respondLocalized(
+        errorCode: ErrorCode,
+        request: HttpServletRequest,
+        data: Any? = null,
+    ): ResponseEntity<ApiResponse<Any?>> {
+        val locale = messageResolver.resolveLocale(request)
+        return respond(errorCode, messageResolver.resolve(errorCode, locale), data, request)
     }
 
     private fun respond(
         errorCode: ErrorCode,
         msg: String = errorCode.msg,
         data: Any? = null,
+        request: HttpServletRequest? = null,
     ): ResponseEntity<ApiResponse<Any?>> {
-        (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.let { req ->
-            req.setAttribute(AccessLogAttributes.ERROR_CODE, errorCode.code.toString())
-        }
+        val targetRequest = request
+            ?: (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request
+        targetRequest?.setAttribute(AccessLogAttributes.ERROR_CODE, errorCode.code.toString())
         return ResponseEntity.status(HttpStatus.valueOf(errorCode.httpStatus))
             .body(ApiResponse.fail(errorCode, msg, data))
     }

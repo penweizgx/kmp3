@@ -17,7 +17,12 @@ import com.kmpc.contracts.response.ErrorCode
  * 便于排查——`msg` 可以更具体，**码不变**。
  */
 class NodeNotFoundException(nodeId: Long) :
-    BizException(ErrorCode.ORG_NODE_NOT_FOUND, "组织节点不存在：$nodeId")
+    BizException(
+        ErrorCode.ORG_NODE_NOT_FOUND,
+        "组织节点不存在：$nodeId",
+        messageKey = "error.org_node_not_found.detail",
+        messageArgs = arrayOf(nodeId),
+    )
 
 /**
  * 学段**没给**（`20010 CAMPUS_STAGE_REQUIRED`）。

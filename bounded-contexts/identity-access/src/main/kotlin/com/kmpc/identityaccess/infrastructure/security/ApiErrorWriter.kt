@@ -2,6 +2,8 @@ package com.kmpc.identityaccess.infrastructure.security
 
 import com.kmpc.contracts.response.ApiResponse
 import com.kmpc.contracts.response.ErrorCode
+import com.kmpc.platform.web.ApiMessageResolver
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.MediaType
 import tools.jackson.databind.ObjectMapper
@@ -28,7 +30,13 @@ import tools.jackson.databind.json.JsonMapper
  */
 class ApiErrorWriter(
     private val mapper: ObjectMapper = JsonMapper.builder().build(),
+    private val messageResolver: ApiMessageResolver = ApiMessageResolver.default(),
 ) {
+
+    fun write(request: HttpServletRequest, response: HttpServletResponse, errorCode: ErrorCode) {
+        val locale = messageResolver.resolveLocale(request)
+        write(response, errorCode, messageResolver.resolve(errorCode, locale))
+    }
 
     fun write(response: HttpServletResponse, errorCode: ErrorCode, msg: String = errorCode.msg) {
         response.status = errorCode.httpStatus

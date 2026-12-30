@@ -368,5 +368,8 @@ enum class ErrorCode(val code: Int, val httpStatus: Int, val msg: String) {
     /** 是否为"与状态码一一对应"的码（六个：401/403/404/405/415/500）。 */
     val isProtocolCode: Boolean get() = code == httpStatus
 
+    /** 国际化消息键（与 `i18n/messages*.properties` 对应，如 `error.authentication_failed`）。 */
+    val messageKey: String get() = "error.${name.lowercase()}"
+
     override fun toString(): String = "$code($name): $msg"
 }

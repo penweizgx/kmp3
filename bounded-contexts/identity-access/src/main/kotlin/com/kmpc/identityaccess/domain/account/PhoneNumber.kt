@@ -33,8 +33,12 @@ class PhoneNumber private constructor(val value: String) {
          */
         fun of(raw: String): PhoneNumber {
             val normalized = raw.filterNot { it == ' ' || it == '-' || it == '\t' }
-            requireInvariant(normalized.isNotEmpty(), "手机号不能为空")
-            requireInvariant(PATTERN.matches(normalized), "手机号格式不正确（应为 11 位中国大陆号码）")
+            requireInvariant(normalized.isNotEmpty(), "手机号不能为空", "domain.phone.blank")
+            requireInvariant(
+                PATTERN.matches(normalized),
+                "手机号格式不正确（应为 11 位中国大陆号码）",
+                "domain.phone.invalid",
+            )
             return PhoneNumber(normalized)
         }
 

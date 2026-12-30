@@ -225,7 +225,7 @@ class JwtAuthenticationFilter(
         logger.warn("拒绝租户范围请求（${denied.javaClass.simpleName}）：${denied.message.orEmpty()}")
         request.setAttribute(AccessLogAttributes.ERROR_CODE, ErrorCode.TENANT_ACCESS_DENIED.code.toString())
         request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, denied.javaClass.name)
-        errorWriter.write(response, ErrorCode.TENANT_ACCESS_DENIED)
+        errorWriter.write(request, response, ErrorCode.TENANT_ACCESS_DENIED)
     }
 
     private companion object {

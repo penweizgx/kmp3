@@ -23,11 +23,18 @@ object PasswordPolicy {
 
     /** 校验明文口令；不合法即抛 [com.kmpc.platform.domain.InvariantViolationException]。 */
     fun requireAcceptable(rawPassword: String) {
-        requireInvariant(rawPassword.isNotEmpty(), "口令不能为空")
+        requireInvariant(rawPassword.isNotEmpty(), "口令不能为空", "domain.password.blank")
         requireInvariant(
             rawPassword.length in MIN_LENGTH..MAX_LENGTH,
             "口令长度必须在 $MIN_LENGTH~$MAX_LENGTH 位之间",
+            "domain.password.length",
+            MIN_LENGTH,
+            MAX_LENGTH,
         )
-        requireInvariant(rawPassword.none { it.isWhitespace() }, "口令不能包含空白字符")
+        requireInvariant(
+            rawPassword.none { it.isWhitespace() },
+            "口令不能包含空白字符",
+            "domain.password.whitespace",
+        )
     }
 }

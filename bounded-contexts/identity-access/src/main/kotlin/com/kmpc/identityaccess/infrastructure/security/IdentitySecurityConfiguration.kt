@@ -5,6 +5,8 @@ import com.kmpc.contracts.security.AccessLogAttributes
 import com.kmpc.identityaccess.application.auth.TenantAccessService
 import com.kmpc.identityaccess.application.platform.PlatformAccessService
 import com.kmpc.identityaccess.application.port.JwtCodec
+import com.kmpc.platform.web.ApiMessageResolver
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
@@ -59,7 +61,8 @@ class IdentitySecurityConfiguration {
      * 否则"三种拒绝路径三种形状"的老问题会重新长出来。
      */
     @Bean
-    fun apiErrorWriter(): ApiErrorWriter = ApiErrorWriter()
+    fun apiErrorWriter(messageResolverProvider: ObjectProvider<ApiMessageResolver>): ApiErrorWriter =
+        ApiErrorWriter(messageResolver = messageResolverProvider.getIfAvailable { ApiMessageResolver.default() })
 
     /**
      * 屏蔽 Boot 的默认内存用户（`UserDetailsServiceAutoConfiguration`）。
@@ -111,12 +114,12 @@ class IdentitySecurityConfiguration {
                 handling.authenticationEntryPoint { request, response, exception ->
                     request.setAttribute(AccessLogAttributes.ERROR_CODE, ErrorCode.UNAUTHENTICATED.code.toString())
                     request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, exception.javaClass.name)
-                    apiErrorWriter.write(response, ErrorCode.UNAUTHENTICATED)
+                    apiErrorWriter.write(request, response, ErrorCode.UNAUTHENTICATED)
                 }
                 handling.accessDeniedHandler { request, response, exception ->
                     request.setAttribute(AccessLogAttributes.ERROR_CODE, ErrorCode.ACCESS_DENIED.code.toString())
                     request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, exception.javaClass.name)
-                    apiErrorWriter.write(response, ErrorCode.ACCESS_DENIED)
+                    apiErrorWriter.write(request, response, ErrorCode.ACCESS_DENIED)
                 }
             }
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)

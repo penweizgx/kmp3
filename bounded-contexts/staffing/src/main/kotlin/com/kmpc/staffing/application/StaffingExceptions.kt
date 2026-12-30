@@ -18,13 +18,20 @@ import com.kmpc.contracts.response.ErrorCode
 
 /** 员工不存在（[ErrorCode.EMPLOYEE_NOT_FOUND] ⇒ 404）。 */
 class EmployeeNotFoundException(val employeeId: Long) :
-    BizException(ErrorCode.EMPLOYEE_NOT_FOUND, "员工不存在：$employeeId")
+    BizException(
+        ErrorCode.EMPLOYEE_NOT_FOUND,
+        "员工不存在：$employeeId",
+        messageKey = "error.employee_not_found.detail",
+        messageArgs = arrayOf(employeeId),
+    )
 
 /** 员工-账号关联不存在（[ErrorCode.EMPLOYEE_LINK_NOT_FOUND] ⇒ 404）。 */
 class LinkNotFoundException(val employeeId: Long, val tenantId: Long) :
     BizException(
         ErrorCode.EMPLOYEE_LINK_NOT_FOUND,
         "员工 $employeeId 在租户 $tenantId 下没有有效账号关联",
+        messageKey = "error.employee_link_not_found.detail",
+        messageArgs = arrayOf(employeeId, tenantId),
     )
 
 /**
@@ -71,7 +78,12 @@ class EmployeeSubNodeInvalidException(val nodeId: Long, val label: String, val d
 
 /** 角色 code 在租户的角色目录里不存在。 */
 class RoleCodeNotFoundException(val code: String) :
-    BizException(ErrorCode.ROLE_CODE_NOT_FOUND, "角色 code 不存在：$code")
+    BizException(
+        ErrorCode.ROLE_CODE_NOT_FOUND,
+        "角色 code 不存在：$code",
+        messageKey = "error.role_code_not_found.detail",
+        messageArgs = arrayOf(code),
+    )
 
 /**
  * 该角色是**内置派生角色**，不能手工授予。
@@ -84,6 +96,8 @@ class RoleNotAssignableException(val code: String) :
         ErrorCode.ROLE_NOT_ASSIGNABLE,
         "角色「$code」是内置派生角色，不能手工授予：请通过「加入班级」的方式获取" +
             "（班主任 / 普通老师 / 生活老师三类角色由任教关系派生）",
+        messageKey = "error.role_not_assignable.detail",
+        messageArgs = arrayOf(code),
     )
 
 /** 该手机号在本租户已被**其他员工**使用（员工手机号租户内唯一）。 */
@@ -103,6 +117,8 @@ class EmployeeDeleteWindowExpiredException(val employeeId: Long) :
     BizException(
         ErrorCode.EMPLOYEE_DELETE_WINDOW_EXPIRED,
         "员工 $employeeId 建档已超过 1 小时，须先注销（注销后状态可查询）才能彻底删除",
+        messageKey = "error.employee_delete_window_expired.detail",
+        messageArgs = arrayOf(employeeId),
     )
 
 /** 该员工在此班级的**同类型任教段已存在且未结束**（同班同类型至多一条开放段）。 */
@@ -128,7 +144,12 @@ class TeachingAssignmentNotFoundException(
 
 /** 显式指定的账号不存在（收口 `docs/API.md` §3.9 登记的"传错 accountId 静默成功"缺陷）。 */
 class AccountNotFoundException(val accountId: Long) :
-    BizException(ErrorCode.EMPLOYEE_ACCOUNT_NOT_FOUND, "账号不存在：$accountId")
+    BizException(
+        ErrorCode.EMPLOYEE_ACCOUNT_NOT_FOUND,
+        "账号不存在：$accountId",
+        messageKey = "error.employee_account_not_found.detail",
+        messageArgs = arrayOf(accountId),
+    )
 
 /**
  * **班级任教名单**读侧的 `clazzId` 不合法（不存在 / 已逻辑删除）⇒ `400 + 90001`

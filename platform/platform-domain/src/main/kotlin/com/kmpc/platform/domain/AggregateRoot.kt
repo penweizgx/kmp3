@@ -91,10 +91,23 @@ abstract class BaseAggregateRoot(
  * 检查聚合不变量的通用函数。
  *
  * 失败时抛出 [InvariantViolationException]，避免各领域定义重复的 check 语义。
+ * 可选传入 [messageKey] 与 [messageArgs] 供边界层按请求语言解析国际化文案；
+ * 未提供时默认语言沿用 [message]，其他语言回退到 `INVARIANT_VIOLATED` 通用国际化文案。
  */
-fun requireInvariant(condition: Boolean, message: String) {
-    if (!condition) throw InvariantViolationException(message)
+fun requireInvariant(
+    condition: Boolean,
+    message: String,
+    messageKey: String? = null,
+    vararg messageArgs: Any,
+) {
+    if (!condition) throw InvariantViolationException(message, messageKey, messageArgs)
 }
 
 /** 聚合不变量被破坏时抛出的领域异常。 */
-class InvariantViolationException(message: String) : RuntimeException(message)
+class InvariantViolationException(
+    message: String,
+    /** 可选国际化消息键（纯字符串，领域层不依赖 Spring）。 */
+    val messageKey: String? = null,
+    /** 与 [messageKey] 配套的占位符参数。 */
+    val messageArgs: Array<out Any> = emptyArray(),
+) : RuntimeException(message)

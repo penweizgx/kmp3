@@ -11,12 +11,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.context.MessageSource
 import org.springframework.context.annotation.Bean
+import org.springframework.context.support.AbstractApplicationContext
 import org.springframework.core.Ordered
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 import org.springframework.web.filter.CorsFilter
+import org.springframework.web.servlet.DispatcherServlet
+import org.springframework.web.servlet.LocaleResolver
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer
 import tools.jackson.core.JsonGenerator
 import tools.jackson.databind.SerializationContext
@@ -34,9 +38,23 @@ import tools.jackson.databind.ser.std.ToStringSerializer
 @EnableConfigurationProperties(KmpcCorsProperties::class)
 class ApiWebAutoConfiguration {
 
+    @Bean(name = [AbstractApplicationContext.MESSAGE_SOURCE_BEAN_NAME])
+    @ConditionalOnMissingBean(name = [AbstractApplicationContext.MESSAGE_SOURCE_BEAN_NAME])
+    fun messageSource(): MessageSource = ApiMessageResolver.createDefaultMessageSource()
+
+    @Bean(name = [DispatcherServlet.LOCALE_RESOLVER_BEAN_NAME])
+    @ConditionalOnMissingBean(name = [DispatcherServlet.LOCALE_RESOLVER_BEAN_NAME])
+    fun localeResolver(): LocaleResolver = ApiMessageResolver.createDefaultLocaleResolver()
+
     @Bean
     @ConditionalOnMissingBean
-    fun apiExceptionAdvice(): ApiExceptionAdvice = ApiExceptionAdvice()
+    fun apiMessageResolver(messageSource: MessageSource): ApiMessageResolver =
+        ApiMessageResolver(messageSource)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun apiExceptionAdvice(apiMessageResolver: ApiMessageResolver): ApiExceptionAdvice =
+        ApiExceptionAdvice(apiMessageResolver)
 
     /**
      * 全局把 `Long` 序列化成字符串：雪花式业务 id 远超 `Number.MAX_SAFE_INTEGER`，

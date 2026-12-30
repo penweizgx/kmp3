@@ -10,4 +10,8 @@ open class BizException(
     /** 需要结构化明细时放这里（进响应体的 `data`）；一般异常为 null。 */
     val data: Any? = null,
     cause: Throwable? = null,
+    /** 可选国际化消息键；为空时由 web 翻译层按 [errorCode] 的默认消息键解析。 */
+    val messageKey: String? = null,
+    /** 与 [messageKey] 配套的占位符参数（`MessageFormat` 索引 `{0}`, `{1}`, ...）。 */
+    val messageArgs: Array<out Any> = emptyArray(),
 ) : RuntimeException(message, cause)
