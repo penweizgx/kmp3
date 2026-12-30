@@ -6,7 +6,8 @@ A multi-tenant education operations management platform backend built with **Kot
 
 > **Live Demo & Documentation**
 >
-> - **Online Demo**: [https://demo.doixiao.com/](https://demo.doixiao.com/) (Preloaded with "Starlight Education Group" demo data; one-click switching across 6 roles on the login page, no registration required)
+> - **Online Demo (Admin Portal)**: [https://demo.doixiao.com/](https://demo.doixiao.com/) (Preloaded with "Starlight Education Group" demo data; one-click switching across 6 roles on the login page, no registration required)
+> - **Mobile H5 Demo**: [https://h5-demo.doixiao.com/](https://h5-demo.doixiao.com/) (One-click demo login for Parent / Classroom Teacher / Campus Director; also available in [English](https://h5-td1000001.doixiao.com/) and [한국어](https://h5-td1000002.doixiao.com/))
 > - **Product Website**: [https://www.doixiao.com/](https://www.doixiao.com/)
 > - **Online User Guide**: [https://demo.doixiao.com/help/](https://demo.doixiao.com/help/)
 
@@ -154,5 +155,6 @@ To enable the local **Swagger / OpenAPI UI** (disabled by default in production)
 | Repository | Description | Live URL |
 | --- | --- | --- |
 | [kmp-admin-vue](https://github.com/penweizgx/kmp-admin-vue) | Admin dashboard frontend | [https://demo.doixiao.com/](https://demo.doixiao.com/) |
+| [kmp-mobile](https://github.com/penweizgx/kmp-mobile) | Mobile H5 / Mini-Program (Parent Portal & Mobile Attendance) | [https://h5-demo.doixiao.com/](https://h5-demo.doixiao.com/) |
 | [kmp-help](https://github.com/penweizgx/kmp-help) | Online user documentation | [https://demo.doixiao.com/help/](https://demo.doixiao.com/help/) |
 | [kmp-website](https://github.com/penweizgx/kmp-website) | Official product website | [https://www.doixiao.com/](https://www.doixiao.com/) |

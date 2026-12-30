@@ -6,7 +6,8 @@
 
 > **在线体验与文档**
 >
-> - **在线演示环境**：[https://demo.doixiao.com/](https://demo.doixiao.com/)（内置「星辰教育集团」演示数据，登录页支持 6 种角色一键切换体验，无需注册）
+> - **在线演示环境（管理后台）**：[https://demo.doixiao.com/](https://demo.doixiao.com/)（内置「星辰教育集团」演示数据，登录页支持 6 种角色一键切换体验，无需注册）
+> - **移动端 H5 演示环境**：[https://h5-demo.doixiao.com/](https://h5-demo.doixiao.com/)（支持家长 / 班级老师 / 校区管理员一键体验，另提供 [English](https://h5-td1000001.doixiao.com/) / [한국어](https://h5-td1000002.doixiao.com/) 多语言演示租户）
 > - **产品官网**：[https://www.doixiao.com/](https://www.doixiao.com/)
 > - **在线用户手册**：[https://demo.doixiao.com/help/](https://demo.doixiao.com/help/)
 
@@ -154,5 +155,6 @@ export KMPC_IDENTITY_JWT_SECRET="$(openssl rand -base64 48)"
 | 仓库 | 说明 | 线上地址 |
 | --- | --- | --- |
 | [kmp-admin-vue](https://github.com/penweizgx/kmp-admin-vue) | 演示环境前端项目（管理后台） | [https://demo.doixiao.com/](https://demo.doixiao.com/) |
+| [kmp-mobile](https://github.com/penweizgx/kmp-mobile) | 移动端 H5 / 小程序（家校端与移动教务考勤） | [https://h5-demo.doixiao.com/](https://h5-demo.doixiao.com/) |
 | [kmp-help](https://github.com/penweizgx/kmp-help) | 帮助文档 | [https://demo.doixiao.com/help/](https://demo.doixiao.com/help/) |
 | [kmp-website](https://github.com/penweizgx/kmp-website) | 产品网站 | [https://www.doixiao.com/](https://www.doixiao.com/) |
