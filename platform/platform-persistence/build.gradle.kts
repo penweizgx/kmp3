@@ -19,6 +19,8 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.hibernate.orm:hibernate-core")
     implementation("com.alibaba:druid:1.2.23")
+    implementation("org.flywaydb:flyway-core")
+    runtimeOnly("org.flywaydb:flyway-mysql")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.aspectj:aspectjweaver")
     // JSON 列映射：Hibernate 7 自带 Jackson 3 的 FormatMapper 实现，但需要 Jackson 在类路径上。

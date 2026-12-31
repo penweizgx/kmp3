@@ -56,13 +56,22 @@ class DatabaseIsolationAutoConfiguration {
         DatabaseInstanceRegistry(properties, environment)
 
     @Bean
+    fun databaseMigrationService(
+        registry: DatabaseInstanceRegistry,
+        properties: DatabaseIsolationProperties,
+    ): DatabaseMigrationService = DatabaseMigrationService(registry, properties)
+
+    @Bean
     fun platformDatabaseInitializer(
         properties: DatabaseIsolationProperties,
         registry: DatabaseInstanceRegistry,
+        migrationService: DatabaseMigrationService,
         resourceLoader: ResourceLoader,
     ): InitializingBean = InitializingBean {
-        properties.platformSchema?.let { schema ->
-            val resources = schema.split(",")
+        val legacySchema = properties.platformSchema
+        if (!legacySchema.isNullOrBlank()) {
+            // 保留 platform-schema 覆写路径，兼容既有定向 IT 只加载部分脚本的夹具配置。
+            val resources = legacySchema.split(",")
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .map { resourceLoader.getResource(it) }
@@ -72,6 +81,8 @@ class DatabaseIsolationAutoConfiguration {
                     ResourceDatabasePopulator(*resources).populate(connection)
                 }
             }
+        } else if (properties.autoMigratePlatformOnStartup) {
+            migrationService.migratePlatformOrThrow()
         }
     }
 

@@ -1,8 +1,10 @@
 package com.kmpc.platformtenant.api
 
 import com.kmpc.platformtenant.application.OnboardingCommandHandler
+import com.kmpc.platformtenant.application.PlatformMigrationService
 import com.kmpc.platformtenant.application.TenantQueryService
 import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
 import org.springframework.context.annotation.Bean
@@ -29,4 +31,11 @@ class PlatformTenantApiAutoConfiguration {
     @ConditionalOnMissingBean
     fun tenantQueryController(queryService: TenantQueryService): TenantQueryController =
         TenantQueryController(queryService)
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(PlatformMigrationService::class)
+    fun platformMigrationController(
+        migrationService: PlatformMigrationService,
+    ): PlatformMigrationController = PlatformMigrationController(migrationService)
 }

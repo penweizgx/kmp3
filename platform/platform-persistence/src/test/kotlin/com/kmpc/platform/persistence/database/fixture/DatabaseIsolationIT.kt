@@ -46,6 +46,7 @@ private const val ISOLATION_FIXTURE = "database-isolation-fixture"
         "spring.datasource.druid.max-active=1",
         "spring.datasource.druid.min-idle=0",
         "kmpc.persistence.database-isolation.enabled=true",
+        "kmpc.persistence.database-isolation.auto-migrate-platform-on-startup=false",
         "kmpc.persistence.database-isolation.platform-database=$PLATFORM_DB",
         "kmpc.persistence.database-isolation.admin-username=\${KMPC_TEST_MYSQL_ADMIN_USERNAME:\${spring.datasource.username}}",
         "kmpc.persistence.database-isolation.admin-password=\${KMPC_TEST_MYSQL_ADMIN_PASSWORD:\${spring.datasource.password}}",

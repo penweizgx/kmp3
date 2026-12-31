@@ -8,8 +8,14 @@ import com.kmpc.platform.domain.id.SnowflakeIdGenerator
 import com.kmpc.platform.outbox.OutboxEventTypeRegistrar
 import com.kmpc.platform.outbox.OutboxRecorder
 import com.kmpc.platform.persistence.database.DatabaseInstanceRegistry
+import com.kmpc.platform.persistence.database.DatabaseIsolationProperties
+import com.kmpc.platform.persistence.database.DatabaseMigrationService
 import com.kmpc.platform.persistence.tenant.TenantTableRegistry
+import org.slf4j.LoggerFactory
+import org.springframework.boot.ApplicationRunner
 import com.kmpc.platformtenant.application.OnboardingCommandHandler
+import com.kmpc.platformtenant.application.PlatformMigrationService
+import com.kmpc.platformtenant.application.TenantDatabaseDirectoryPort
 import com.kmpc.platformtenant.application.TenantQueryService
 import com.kmpc.platformtenant.domain.port.OnboardingCaseRepository
 import com.kmpc.platformtenant.domain.port.OnboardingPolicyPort
@@ -121,7 +127,56 @@ class PlatformTenantAutoConfiguration {
         @Qualifier("tenantDataSource") tenantDataSource: DataSource,
         instances: DatabaseInstanceRegistry,
         tables: TenantTableRegistry,
-    ): TenantSchemaPort = DatabaseTenantSchemaPort(instances, tenantDataSource, tables)
+        migrations: DatabaseMigrationService,
+    ): TenantSchemaPort = DatabaseTenantSchemaPort(instances, tenantDataSource, tables, migrations)
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "kmpc.persistence.database-isolation", name = ["enabled"], havingValue = "true")
+    fun platformMigrationService(
+        migrations: DatabaseMigrationService,
+        directory: TenantDatabaseDirectoryPort,
+    ): PlatformMigrationService = PlatformMigrationService(migrations, directory)
+
+    /**
+     * 启动时按需自动迁移全部存量租户库；单库失败仅记录告警日志，不阻塞应用启动与其他租户服务。
+     * 当 `platform-schema` 覆盖启用（定向 IT 夹具）时自动跳过。
+     */
+    @Bean
+    @ConditionalOnProperty(
+        prefix = "kmpc.persistence.database-isolation",
+        name = ["enabled", "auto-migrate-tenants-on-startup"],
+        havingValue = "true",
+    )
+    fun tenantStartupMigrationRunner(
+        properties: DatabaseIsolationProperties,
+        registry: DatabaseTenantRegistry,
+        migrations: DatabaseMigrationService,
+    ): ApplicationRunner = ApplicationRunner {
+        if (!properties.platformSchema.isNullOrBlank()) return@ApplicationRunner
+        val log = LoggerFactory.getLogger(PlatformTenantAutoConfiguration::class.java)
+        val targets = registry.findAllActiveLocations()
+        if (targets.isEmpty()) {
+            log.info("存量租户库启动自动迁移：无待处理租户")
+            return@ApplicationRunner
+        }
+        val summary = migrations.migrateTenants(targets)
+        log.info(
+            "存量租户库启动自动迁移完成：total={} succeeded={} failed={}",
+            summary.total,
+            summary.succeeded,
+            summary.failed,
+        )
+        summary.results.filterNot { it.success }.forEach { failed ->
+            log.warn(
+                "租户库迁移失败：tenantId={} instance={} db={} error={}",
+                failed.tenantId,
+                failed.instanceKey,
+                failed.databaseName,
+                failed.error,
+            )
+        }
+    }
 
     @Bean
     @ConditionalOnMissingBean
