@@ -42,8 +42,8 @@ import kotlin.test.assertTrue
     "spring.sql.init.mode=never",
     "kmpc.outbox.dispatch.enabled=false",
     "kmpc.persistence.database-isolation.enabled=true",
+    "kmpc.persistence.database-isolation.auto-migrate-tenants-on-startup=false",
     "kmpc.persistence.database-isolation.platform-database=kmp_platform_test_mobile_9299395",
-    "kmpc.persistence.database-isolation.platform-schema=classpath:db/platform/V001__platform.sql,classpath:db/platform/V004__guardian_tenant_index.sql",
     "kmpc.tenant.sequence.start-code=9299395",
     "kmpc.tenant.sequence.max-code=9299395",
 ])
@@ -116,7 +116,7 @@ class MobileV1HttpIT {
         // 2. 创建一名仅拥有 enroll:roster:read 的班级老师（无 enroll:student:read），同时也是学生 1 的家长（双身份）
         val empResp = world.postJson(
             "/api/staffing/employees",
-            """{"name":"李老师","phone":"$dualTeacherPhone","unitId":"${world.campusId}","commandId":"${UUID.randomUUID()}"}""",
+            """{"name":"李老师","phone":"$dualTeacherPhone","unitId":"${world.campusId}"}""",
             world.operatorToken,
             world.tenantId,
         ).expectStatus(200)
@@ -134,27 +134,25 @@ class MobileV1HttpIT {
         // 分配该老师任教太阳班（fromDate = today）
         world.postJson(
             "/api/staffing/employees/$teacherEmpId/teachings",
-            """{"clazzId":"${world.clazzId}","teachingRole":"HEAD_TEACHER","fromDate":"${world.today}","commandId":"${UUID.randomUUID()}"}""",
+            """{"clazzId":"${world.clazzId}","type":"HEAD_TEACHER","fromDate":"${world.today}"}""",
             world.operatorToken,
             world.tenantId,
         ).expectStatus(200)
 
         // 给该老师创建一个只含 enroll:roster:read 的自定义角色并授予
         val roleCode = "mobile_roster_teacher"
-        val roleResp = world.postJson(
+        world.postJson(
             "/api/identity/roles",
-            """{"code":"$roleCode","name":"移动名册老师","permissionCodes":["enroll:roster:read"]}""",
+            """{"code":"$roleCode","name":"移动名册老师","localResourceCodes":["enroll:roster:read"]}""",
             world.operatorToken,
             world.tenantId,
-        )
-        if (roleResp.status == 200) {
-            world.postJson(
-                "/api/staffing/employees/$teacherEmpId/roles/grant",
-                """{"roleCode":"$roleCode","commandId":"${UUID.randomUUID()}"}""",
-                world.operatorToken,
-                world.tenantId,
-            ).expectStatus(200)
-        }
+        ).expectStatus(200)
+        world.postJson(
+            "/api/staffing/employees/$teacherEmpId/roles/grant",
+            """{"roleCodes":["$roleCode"]}""",
+            world.operatorToken,
+            world.tenantId,
+        ).expectStatus(200)
 
         // 同时将该老师添加为学生 1 的家长联系人，形成双身份
         world.postJson(

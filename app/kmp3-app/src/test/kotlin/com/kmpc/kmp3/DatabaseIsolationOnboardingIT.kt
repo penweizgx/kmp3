@@ -28,8 +28,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 @SpringBootTest(properties = [
     "spring.sql.init.mode=never",
     "kmpc.persistence.database-isolation.enabled=true",
+    "kmpc.persistence.database-isolation.auto-migrate-tenants-on-startup=false",
     "kmpc.persistence.database-isolation.platform-database=kmp_platform_test_9299301",
-    "kmpc.persistence.database-isolation.platform-schema=classpath:db/platform/V001__platform.sql",
     "spring.datasource.druid.initial-size=1",
     "spring.datasource.druid.min-idle=1",
     "spring.datasource.druid.max-active=1",

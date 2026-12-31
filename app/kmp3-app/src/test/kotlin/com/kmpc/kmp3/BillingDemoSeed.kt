@@ -17,8 +17,8 @@ import org.springframework.test.web.servlet.MockMvc
 @SpringBootTest(properties = [
     "spring.sql.init.mode=never",
     "kmpc.persistence.database-isolation.enabled=true",
+    "kmpc.persistence.database-isolation.auto-migrate-tenants-on-startup=false",
     "kmpc.persistence.database-isolation.platform-database=kmp_platform_test_billing_demo_9299398",
-    "kmpc.persistence.database-isolation.platform-schema=classpath:db/platform/V001__platform.sql",
     "kmpc.tenant.sequence.start-code=9299398",
     "kmpc.tenant.sequence.max-code=9299398",
 ])

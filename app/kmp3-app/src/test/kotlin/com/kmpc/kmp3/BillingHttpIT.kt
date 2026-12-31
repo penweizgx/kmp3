@@ -33,8 +33,8 @@ import org.springframework.test.web.servlet.MockMvc
     "spring.sql.init.mode=never",
     "kmpc.outbox.dispatch.enabled=false",
     "kmpc.persistence.database-isolation.enabled=true",
+    "kmpc.persistence.database-isolation.auto-migrate-tenants-on-startup=false",
     "kmpc.persistence.database-isolation.platform-database=kmp_platform_test_billing_9299399",
-    "kmpc.persistence.database-isolation.platform-schema=classpath:db/platform/V001__platform.sql",
     "kmpc.tenant.sequence.start-code=9299399",
     "kmpc.tenant.sequence.max-code=9299399",
 ])
