@@ -124,6 +124,7 @@ data class SecurityAlertsSummary(
 interface AccessLogQueryPort {
     fun search(criteria: AccessLogQueryCriteria): AccessLogPageResult
     fun findById(id: Long): AccessLogEntry?
+    fun findByRequestId(requestId: String): AccessLogEntry? = null
     fun overview(criteria: AccessLogQueryCriteria): AccessLogOverview
     fun apiMetrics(criteria: AccessLogQueryCriteria, sortBy: ApiMetricSortBy, limit: Int): List<ApiMetricItem>
     fun securityAlerts(startTime: Instant?, endTime: Instant?, limit: Int): SecurityAlertsSummary

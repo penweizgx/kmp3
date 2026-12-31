@@ -310,7 +310,38 @@ class ApiExceptionAdvice(
     fun handleUnexpected(exception: Exception, request: HttpServletRequest): ResponseEntity<ApiResponse<Any?>> {
         log.error("未预期异常 {} {}", request.method, request.requestURI, exception)
         request.setAttribute(AccessLogAttributes.EXCEPTION_CLASS, exception.javaClass.name)
+        exception.message?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            request.setAttribute(AccessLogAttributes.EXCEPTION_MESSAGE, it.take(512))
+        }
+        request.setAttribute(AccessLogAttributes.EXCEPTION_STACK, formatCompactStackTrace(exception))
         return respondLocalized(ErrorCode.SYSTEM_ERROR, request)
+    }
+
+    private fun formatCompactStackTrace(throwable: Throwable): String {
+        val sb = StringBuilder()
+        var current: Throwable? = throwable
+        var depth = 0
+        while (current != null && depth < 3) {
+            if (depth > 0) sb.append("Caused by: ")
+            sb.append(current.javaClass.name)
+            current.message?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                sb.append(": ").append(it.take(200))
+            }
+            sb.append('\n')
+            val frames = current.stackTrace
+            val selected = frames.filter { it.className.startsWith("com.kmpc.") }.take(15)
+            val toEmit = if (selected.isNotEmpty()) selected else frames.take(15)
+            toEmit.forEach { frame ->
+                sb.append("\tat ").append(frame.toString()).append('\n')
+            }
+            if (frames.size > toEmit.size) {
+                sb.append("\t... ").append(frames.size - toEmit.size).append(" more\n")
+            }
+            if (sb.length >= 3800) break
+            current = current.cause
+            depth++
+        }
+        return sb.toString().trim().take(4000)
     }
 
     private fun respondLocalized(

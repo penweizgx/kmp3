@@ -135,6 +135,10 @@ class AccessLogFilter(
         val errorCode = request.getAttribute(AccessLogAttributes.ERROR_CODE) as? String
         val exceptionClass = (request.getAttribute(AccessLogAttributes.EXCEPTION_CLASS) as? String)
             ?: thrown?.javaClass?.name
+        val exceptionMessage = (request.getAttribute(AccessLogAttributes.EXCEPTION_MESSAGE) as? String)
+            ?: thrown?.message?.trim()?.takeIf { it.isNotEmpty() }?.take(512)
+        val exceptionStack = (request.getAttribute(AccessLogAttributes.EXCEPTION_STACK) as? String)
+            ?: thrown?.let { formatCompactStack(it) }
 
         return AccessLogEntry(
             requestId = requestId,
@@ -162,6 +166,8 @@ class AccessLogFilter(
             httpStatus = status,
             errorCode = errorCode,
             exceptionClass = exceptionClass,
+            exceptionMessage = exceptionMessage,
+            exceptionStack = exceptionStack,
             durationMs = durationMs,
             responseBytes = response.bytesWritten,
             isSlow = durationMs >= slowThresholdMs,
@@ -221,6 +227,31 @@ class AccessLogFilter(
             campusId != null -> AccessScope.CAMPUS
             else -> AccessScope.TENANT
         }
+
+    private fun formatCompactStack(throwable: Throwable): String {
+        val sb = StringBuilder()
+        var current: Throwable? = throwable
+        var depth = 0
+        while (current != null && depth < 3) {
+            if (depth > 0) sb.append("Caused by: ")
+            sb.append(current.javaClass.name)
+            current.message?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                sb.append(": ").append(it.take(200))
+            }
+            sb.append('\n')
+            val frames = current.stackTrace
+            val selected = frames.filter { it.className.startsWith("com.kmpc.") }.take(15)
+            val toEmit = if (selected.isNotEmpty()) selected else frames.take(15)
+            toEmit.forEach { sb.append("\tat ").append(it.toString()).append('\n') }
+            if (frames.size > toEmit.size) {
+                sb.append("\t... ").append(frames.size - toEmit.size).append(" more\n")
+            }
+            if (sb.length >= 3800) break
+            current = current.cause
+            depth++
+        }
+        return sb.toString().trim().take(4000)
+    }
 
     /** 轻量响应字节计数器（不缓存响应体内容，零额外内存占用）。 */
     private class CountingHttpServletResponseWrapper(

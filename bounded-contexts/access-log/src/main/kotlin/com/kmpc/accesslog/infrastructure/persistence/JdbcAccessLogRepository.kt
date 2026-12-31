@@ -70,9 +70,11 @@ class JdbcAccessLogRepository(
                     ps.setInt(26, e.httpStatus)
                     setNullableString(ps, 27, e.errorCode?.take(64))
                     setNullableString(ps, 28, e.exceptionClass?.take(128))
-                    ps.setInt(29, e.durationMs)
-                    ps.setLong(30, e.responseBytes)
-                    ps.setBoolean(31, e.isSlow)
+                    setNullableString(ps, 29, e.exceptionMessage?.take(512))
+                    setNullableString(ps, 30, e.exceptionStack?.take(4000))
+                    ps.setInt(31, e.durationMs)
+                    ps.setLong(32, e.responseBytes)
+                    ps.setBoolean(33, e.isSlow)
                 }
 
                 override fun getBatchSize(): Int = entries.size
@@ -123,6 +125,13 @@ class JdbcAccessLogRepository(
             "SELECT $SELECT_COLUMNS FROM p_access_log WHERE id = ?",
             ENTRY_ROW_MAPPER,
             id,
+        ).firstOrNull()
+
+    override fun findByRequestId(requestId: String): AccessLogEntry? =
+        jdbc.query(
+            "SELECT $SELECT_COLUMNS FROM p_access_log WHERE request_id = ? ORDER BY occurred_at DESC, id DESC LIMIT 1",
+            ENTRY_ROW_MAPPER,
+            requestId,
         ).firstOrNull()
 
     override fun overview(criteria: AccessLogQueryCriteria): AccessLogOverview {
@@ -481,7 +490,8 @@ class JdbcAccessLogRepository(
             requested_tenant_id, resolved_tenant_id, campus_id,
             http_method, host, request_uri, route_pattern, query_params, request_body, request_bytes,
             user_agent, client_type, referer,
-            http_status, error_code, exception_class, duration_ms, response_bytes, is_slow
+            http_status, error_code, exception_class, exception_message, exception_stack,
+            duration_ms, response_bytes, is_slow
         """
 
         const val INSERT_SQL = """
@@ -491,14 +501,16 @@ class JdbcAccessLogRepository(
                 requested_tenant_id, resolved_tenant_id, campus_id,
                 http_method, host, request_uri, route_pattern, query_params, request_body, request_bytes,
                 user_agent, client_type, referer,
-                http_status, error_code, exception_class, duration_ms, response_bytes, is_slow
+                http_status, error_code, exception_class, exception_message, exception_stack,
+                duration_ms, response_bytes, is_slow
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?,
                 ?, ?, ?,
                 ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?,
-                ?, ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?,
+                ?, ?, ?
             )
         """
 
@@ -537,6 +549,8 @@ class JdbcAccessLogRepository(
                 httpStatus = rs.getInt("http_status"),
                 errorCode = rs.getString("error_code"),
                 exceptionClass = rs.getString("exception_class"),
+                exceptionMessage = rs.getString("exception_message"),
+                exceptionStack = rs.getString("exception_stack"),
                 durationMs = rs.getInt("duration_ms"),
                 responseBytes = rs.getLong("response_bytes"),
                 isSlow = rs.getBoolean("is_slow"),

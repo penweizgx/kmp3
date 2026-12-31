@@ -208,6 +208,7 @@ class AccessLogQueryServiceTest {
         }
 
         override fun findById(id: Long): AccessLogEntry? = entries.firstOrNull { it.id == id }
+        override fun findByRequestId(requestId: String): AccessLogEntry? = entries.firstOrNull { it.requestId == requestId }
 
         override fun overview(criteria: AccessLogQueryCriteria): AccessLogOverview {
             lastCriteria = criteria

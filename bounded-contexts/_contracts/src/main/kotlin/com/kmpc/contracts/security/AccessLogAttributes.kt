@@ -17,4 +17,6 @@ object AccessLogAttributes {
     const val CAMPUS_ID: String = "kmpc.accessLog.campusId"
     const val ERROR_CODE: String = "kmpc.accessLog.errorCode"
     const val EXCEPTION_CLASS: String = "kmpc.accessLog.exceptionClass"
+    const val EXCEPTION_MESSAGE: String = "kmpc.accessLog.exceptionMessage"
+    const val EXCEPTION_STACK: String = "kmpc.accessLog.exceptionStack"
 }

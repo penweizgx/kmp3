@@ -31,6 +31,16 @@ class AccessLogResourceCatalog : ResourceCatalogPort {
             tier = PermissionTier.PLATFORM,
         )
 
+        val PLATFORM_ACCESS_LOGS_ISSUE_CREATE = ResourceNode(
+            code = "platform.access-logs.issue-create",
+            type = ResourceType.BUTTON,
+            parentCode = "platform.access-logs",
+            name = "提交 GitHub Issue",
+            sort = 10,
+            permissionCode = AccessLogPermissions.PLATFORM_ISSUE_CREATE,
+            tier = PermissionTier.PLATFORM,
+        )
+
         val ACCESS_LOG_ROOT = ResourceNode(
             code = "access-log",
             type = ResourceType.DIRECTORY,
@@ -76,6 +86,7 @@ class AccessLogResourceCatalog : ResourceCatalogPort {
 
         val ALL: List<ResourceNode> = listOf(
             PLATFORM_ACCESS_LOGS,
+            PLATFORM_ACCESS_LOGS_ISSUE_CREATE,
             ACCESS_LOG_ROOT,
             ACCESS_LOG_RECORDS,
             ACCESS_LOG_SCOPE_TENANT,

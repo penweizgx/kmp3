@@ -72,6 +72,9 @@ object AccessLogPermissions {
     /** 运营平台查看全量访问日志与全局分析。 */
     const val PLATFORM_READ: String = "platform:access-log:read"
 
+    /** 运营平台将异常日志转为 GitHub Issue 或独立提交问题反馈。 */
+    const val PLATFORM_ISSUE_CREATE: String = "platform:access-log:issue-create"
+
     /** 租户侧访问日志入口权（端点 `@PreAuthorize` 消费点）。 */
     const val TENANT_RECORD_READ: String = "access-log:record:read"
 
@@ -110,6 +113,8 @@ data class AccessLogEntry(
     val httpStatus: Int,
     val errorCode: String? = null,
     val exceptionClass: String? = null,
+    val exceptionMessage: String? = null,
+    val exceptionStack: String? = null,
     val durationMs: Int,
     val responseBytes: Long = 0,
     val isSlow: Boolean = false,

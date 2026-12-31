@@ -1,5 +1,6 @@
 package com.kmpc.accesslog.api
 
+import com.kmpc.accesslog.application.issue.AccessLogIssueService
 import com.kmpc.accesslog.application.query.AccessLogQueryService
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
@@ -20,4 +21,9 @@ class AccessLogApiAutoConfiguration {
     @Bean
     fun tenantAccessLogController(queryService: AccessLogQueryService): TenantAccessLogController =
         TenantAccessLogController(queryService)
+
+    @Bean
+    @ConditionalOnBean(AccessLogIssueService::class)
+    fun platformIssueController(issueService: AccessLogIssueService): PlatformIssueController =
+        PlatformIssueController(issueService)
 }

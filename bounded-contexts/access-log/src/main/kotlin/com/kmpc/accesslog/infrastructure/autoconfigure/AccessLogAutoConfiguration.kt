@@ -1,8 +1,11 @@
 package com.kmpc.accesslog.infrastructure.autoconfigure
 
+import com.kmpc.accesslog.application.issue.AccessLogIssueService
 import com.kmpc.accesslog.application.port.AccessLogHourlyStatPort
+import com.kmpc.accesslog.application.port.AccessLogIssueRepositoryPort
 import com.kmpc.accesslog.application.port.AccessLogQueryPort
 import com.kmpc.accesslog.application.port.AccessLogWriterPort
+import com.kmpc.accesslog.application.port.GitHubIssueClientPort
 import com.kmpc.accesslog.application.port.IpRegionLookupPort
 import com.kmpc.accesslog.application.query.AccessLogQueryService
 import com.kmpc.accesslog.domain.ClientIpResolver
@@ -10,8 +13,11 @@ import com.kmpc.accesslog.domain.RequestParamSanitizer
 import com.kmpc.accesslog.infrastructure.async.AccessLogHourlyAggregationJob
 import com.kmpc.accesslog.infrastructure.async.AccessLogRetentionJob
 import com.kmpc.accesslog.infrastructure.async.AsyncAccessLogDispatcher
+import com.kmpc.accesslog.infrastructure.github.GitHubAppIssueClient
+import com.kmpc.accesslog.infrastructure.github.GitHubAppProperties
 import com.kmpc.accesslog.infrastructure.ip2region.Ip2RegionLookupService
 import com.kmpc.accesslog.infrastructure.persistence.JdbcAccessLogHourlyStatRepository
+import com.kmpc.accesslog.infrastructure.persistence.JdbcAccessLogIssueRepository
 import com.kmpc.accesslog.infrastructure.persistence.JdbcAccessLogRepository
 import com.kmpc.accesslog.infrastructure.resource.AccessLogResourceCatalog
 import com.kmpc.accesslog.infrastructure.web.AccessLogFilter
@@ -37,7 +43,7 @@ import org.springframework.jdbc.core.JdbcTemplate
         "com.kmpc.platform.persistence.tenant.TenantRoutingAutoConfiguration",
     ],
 )
-@EnableConfigurationProperties(AccessLogProperties::class)
+@EnableConfigurationProperties(AccessLogProperties::class, GitHubAppProperties::class)
 class AccessLogAutoConfiguration {
 
     @Bean
@@ -79,6 +85,36 @@ class AccessLogAutoConfiguration {
     fun jdbcAccessLogHourlyStatRepository(
         @Qualifier("platformJdbcTemplate") platformJdbcTemplate: JdbcTemplate,
     ): JdbcAccessLogHourlyStatRepository = JdbcAccessLogHourlyStatRepository(platformJdbcTemplate)
+
+    @Bean
+    @ConditionalOnBean(name = ["platformJdbcTemplate"])
+    @ConditionalOnMissingBean(JdbcAccessLogIssueRepository::class)
+    fun jdbcAccessLogIssueRepository(
+        @Qualifier("platformJdbcTemplate") platformJdbcTemplate: JdbcTemplate,
+    ): JdbcAccessLogIssueRepository = JdbcAccessLogIssueRepository(platformJdbcTemplate)
+
+    @Bean
+    @ConditionalOnMissingBean(GitHubIssueClientPort::class)
+    fun gitHubAppIssueClient(
+        properties: GitHubAppProperties,
+        resourceLoader: ResourceLoader,
+    ): GitHubIssueClientPort = GitHubAppIssueClient(properties, resourceLoader)
+
+    @Bean
+    @ConditionalOnBean(AccessLogQueryPort::class, AccessLogIssueRepositoryPort::class)
+    @ConditionalOnMissingBean
+    fun accessLogIssueService(
+        queryPort: AccessLogQueryPort,
+        issueRepository: AccessLogIssueRepositoryPort,
+        githubClient: GitHubIssueClientPort,
+        properties: GitHubAppProperties,
+    ): AccessLogIssueService = AccessLogIssueService(
+        accessLogQueryPort = queryPort,
+        issueRepository = issueRepository,
+        githubClient = githubClient,
+        enabled = properties.enabled,
+        allowedRepos = properties.allowedRepos,
+    )
 
     @Bean
     @ConditionalOnBean(AccessLogQueryPort::class)

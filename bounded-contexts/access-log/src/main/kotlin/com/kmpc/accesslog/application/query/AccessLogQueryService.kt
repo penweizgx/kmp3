@@ -379,10 +379,12 @@ class AccessLogQueryService(
         return TenantViewScope.SelfOnly
     }
 
-    /** 租户视图保留脱敏截断后的请求参数，仅隐藏内部异常类名与原始租户头探测字段。 */
+    /** 租户视图保留脱敏截断后的请求参数，仅隐藏内部异常类名/堆栈与原始租户头探测字段。 */
     private fun maskInternalFieldsForTenant(entry: AccessLogEntry): AccessLogEntry =
         entry.copy(
             exceptionClass = null,
+            exceptionMessage = null,
+            exceptionStack = null,
             requestedTenantId = null,
         )
 
