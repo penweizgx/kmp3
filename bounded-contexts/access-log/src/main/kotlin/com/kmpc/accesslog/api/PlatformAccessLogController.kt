@@ -103,4 +103,46 @@ class PlatformAccessLogController(
         @RequestParam(defaultValue = "20") limit: Int,
     ): ApiResponse<SecurityAlertsSummary> =
         ApiResponse.ok(queryService.securityAlertsForPlatform(startTime, endTime, limit))
+
+    @GetMapping("/hourly-stats")
+    @PreAuthorize("hasAuthority('${AccessLogPermissions.PLATFORM_READ}')")
+    fun hourlyStats(
+        @RequestParam(required = false) startTime: Instant?,
+        @RequestParam(required = false) endTime: Instant?,
+        @RequestParam(required = false) tenantId: Long?,
+        @RequestParam(required = false) campusId: Long?,
+        @RequestParam(required = false) routePattern: String?,
+        @RequestParam(defaultValue = "500") limit: Int,
+    ): ApiResponse<PlatformHourlyStatsDto> =
+        ApiResponse.ok(
+            PlatformHourlyStatsDto.from(
+                queryService.hourlyStatsForPlatform(
+                    startTime = startTime,
+                    endTime = endTime,
+                    tenantId = tenantId,
+                    campusId = campusId,
+                    routePattern = routePattern,
+                    limit = limit,
+                ),
+            ),
+        )
+
+    @GetMapping("/risk-analysis")
+    @PreAuthorize("hasAuthority('${AccessLogPermissions.PLATFORM_READ}')")
+    fun riskAnalysis(
+        @RequestParam(required = false) startTime: Instant?,
+        @RequestParam(required = false) endTime: Instant?,
+        @RequestParam(required = false) windowMinutes: Int?,
+        @RequestParam(defaultValue = "20") limit: Int,
+    ): ApiResponse<AccessLogRiskAnalysisDto> =
+        ApiResponse.ok(
+            AccessLogRiskAnalysisDto.from(
+                queryService.riskAnalysisForPlatform(
+                    startTime = startTime,
+                    endTime = endTime,
+                    windowMinutes = windowMinutes,
+                    limit = limit,
+                ),
+            ),
+        )
 }

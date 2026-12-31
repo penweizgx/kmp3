@@ -1,18 +1,22 @@
 package com.kmpc.accesslog.infrastructure.autoconfigure
 
+import com.kmpc.accesslog.application.port.AccessLogHourlyStatPort
 import com.kmpc.accesslog.application.port.AccessLogQueryPort
 import com.kmpc.accesslog.application.port.AccessLogWriterPort
 import com.kmpc.accesslog.application.port.IpRegionLookupPort
 import com.kmpc.accesslog.application.query.AccessLogQueryService
 import com.kmpc.accesslog.domain.ClientIpResolver
 import com.kmpc.accesslog.domain.RequestParamSanitizer
+import com.kmpc.accesslog.infrastructure.async.AccessLogHourlyAggregationJob
 import com.kmpc.accesslog.infrastructure.async.AccessLogRetentionJob
 import com.kmpc.accesslog.infrastructure.async.AsyncAccessLogDispatcher
 import com.kmpc.accesslog.infrastructure.ip2region.Ip2RegionLookupService
+import com.kmpc.accesslog.infrastructure.persistence.JdbcAccessLogHourlyStatRepository
 import com.kmpc.accesslog.infrastructure.persistence.JdbcAccessLogRepository
 import com.kmpc.accesslog.infrastructure.resource.AccessLogResourceCatalog
 import com.kmpc.accesslog.infrastructure.web.AccessLogFilter
 import com.kmpc.contracts.port.ResourceCatalogPort
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
@@ -70,10 +74,42 @@ class AccessLogAutoConfiguration {
     ): JdbcAccessLogRepository = JdbcAccessLogRepository(platformJdbcTemplate)
 
     @Bean
+    @ConditionalOnBean(name = ["platformJdbcTemplate"])
+    @ConditionalOnMissingBean(JdbcAccessLogHourlyStatRepository::class)
+    fun jdbcAccessLogHourlyStatRepository(
+        @Qualifier("platformJdbcTemplate") platformJdbcTemplate: JdbcTemplate,
+    ): JdbcAccessLogHourlyStatRepository = JdbcAccessLogHourlyStatRepository(platformJdbcTemplate)
+
+    @Bean
     @ConditionalOnBean(AccessLogQueryPort::class)
     @ConditionalOnMissingBean
-    fun accessLogQueryService(queryPort: AccessLogQueryPort): AccessLogQueryService =
-        AccessLogQueryService(queryPort)
+    fun accessLogQueryService(
+        queryPort: AccessLogQueryPort,
+        hourlyStatPort: ObjectProvider<AccessLogHourlyStatPort>,
+        properties: AccessLogProperties,
+    ): AccessLogQueryService =
+        AccessLogQueryService(
+            queryPort = queryPort,
+            hourlyStatPort = hourlyStatPort.ifAvailable,
+            riskThresholds = properties.risk.toThresholds(),
+        )
+
+    @Bean
+    @ConditionalOnBean(AccessLogHourlyStatPort::class)
+    @ConditionalOnProperty(
+        prefix = "kmpc.access-log",
+        name = ["hourly-aggregation-enabled"],
+        havingValue = "true",
+        matchIfMissing = true,
+    )
+    @ConditionalOnMissingBean
+    fun accessLogHourlyAggregationJob(
+        hourlyStatPort: AccessLogHourlyStatPort,
+        properties: AccessLogProperties,
+    ): AccessLogHourlyAggregationJob = AccessLogHourlyAggregationJob(
+        hourlyStatPort = hourlyStatPort,
+        lookbackHours = properties.hourlyAggregationLookbackHours,
+    )
 
     @Bean
     @ConditionalOnBean(AccessLogWriterPort::class)

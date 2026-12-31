@@ -99,6 +99,29 @@ class TenantAccessLogController(
             ),
         )
 
+    @GetMapping("/hourly-stats")
+    @PreAuthorize("hasAuthority('${AccessLogPermissions.TENANT_RECORD_READ}')")
+    fun hourlyStats(
+        @RequestParam(required = false) startTime: Instant?,
+        @RequestParam(required = false) endTime: Instant?,
+        @RequestParam(required = false) campusId: Long?,
+        @RequestParam(required = false) routePattern: String?,
+        @RequestParam(defaultValue = "500") limit: Int,
+    ): ApiResponse<TenantHourlyStatsDto> =
+        ApiResponse.ok(
+            TenantHourlyStatsDto.from(
+                queryService.hourlyStatsForTenant(
+                    principal = currentPrincipal(),
+                    currentCampusId = CampusContext.currentId(),
+                    startTime = startTime,
+                    endTime = endTime,
+                    campusIdFilter = campusId,
+                    routePattern = routePattern,
+                    limit = limit,
+                ),
+            ),
+        )
+
     private fun currentPrincipal(): AccountPrincipal =
         SecurityContextHolder.getContext().authentication?.principal as? AccountPrincipal
             ?: throw BizException(ErrorCode.UNAUTHENTICATED)

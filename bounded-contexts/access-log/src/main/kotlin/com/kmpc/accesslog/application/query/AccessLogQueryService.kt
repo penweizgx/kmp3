@@ -1,18 +1,26 @@
 package com.kmpc.accesslog.application.query
 
+import com.kmpc.accesslog.application.port.AccessLogHourlyStatPort
 import com.kmpc.accesslog.application.port.AccessLogOverview
 import com.kmpc.accesslog.application.port.AccessLogPageResult
 import com.kmpc.accesslog.application.port.AccessLogQueryCriteria
 import com.kmpc.accesslog.application.port.AccessLogQueryPort
+import com.kmpc.accesslog.application.port.AccessLogRiskAnalysisResult
 import com.kmpc.accesslog.application.port.ApiMetricItem
 import com.kmpc.accesslog.application.port.ApiMetricSortBy
+import com.kmpc.accesslog.application.port.HourlyStatQueryCriteria
+import com.kmpc.accesslog.application.port.HourlyStatQueryResult
 import com.kmpc.accesslog.application.port.SecurityAlertsSummary
 import com.kmpc.accesslog.domain.AccessLogEntry
 import com.kmpc.accesslog.domain.AccessLogPermissions
+import com.kmpc.accesslog.domain.AccessLogRiskEvaluator
 import com.kmpc.accesslog.domain.AccessScope
+import com.kmpc.accesslog.domain.RiskThresholds
 import com.kmpc.contracts.response.BizException
 import com.kmpc.contracts.response.ErrorCode
 import com.kmpc.contracts.security.AccountPrincipal
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 /** 租户/平台通用的原始筛选请求参数。 */
@@ -42,6 +50,9 @@ data class AccessLogSearchRequest(
  */
 class AccessLogQueryService(
     private val queryPort: AccessLogQueryPort,
+    private val hourlyStatPort: AccessLogHourlyStatPort? = null,
+    private val riskThresholds: RiskThresholds = RiskThresholds(),
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     // ── 运营平台视角（全量） ─────────────────────────────────────────────────
 
@@ -79,6 +90,65 @@ class AccessLogQueryService(
 
     fun securityAlertsForPlatform(startTime: Instant?, endTime: Instant?, limit: Int): SecurityAlertsSummary =
         queryPort.securityAlerts(startTime, endTime, limit.coerceIn(1, 100))
+
+    fun hourlyStatsForPlatform(
+        startTime: Instant?,
+        endTime: Instant?,
+        tenantId: Long?,
+        campusId: Long?,
+        routePattern: String?,
+        limit: Int = 500,
+    ): HourlyStatQueryResult {
+        validateTimeRange(startTime, endTime, allowEqual = true)
+        return requireHourlyStatPort().query(
+            HourlyStatQueryCriteria(
+                startTime = startTime,
+                endTime = endTime,
+                tenantId = tenantId,
+                campusId = campusId,
+                routePattern = routePattern?.trim()?.takeIf { it.isNotEmpty() },
+                accessScopes = null,
+                limit = limit.coerceIn(1, 2_000),
+            ),
+        )
+    }
+
+    fun riskAnalysisForPlatform(
+        startTime: Instant?,
+        endTime: Instant?,
+        windowMinutes: Int? = null,
+        limit: Int = 20,
+    ): AccessLogRiskAnalysisResult {
+        val effectiveEnd = endTime ?: clock.instant()
+        val effectiveStart = startTime ?: effectiveEnd.minus(Duration.ofHours(24))
+        validateTimeRange(effectiveStart, effectiveEnd, allowEqual = false)
+
+        val effectiveLimit = limit.coerceIn(1, 100)
+        val effectiveWindowMinutes = (windowMinutes ?: riskThresholds.latencyWindowMinutes).coerceIn(1, 60)
+        val candidateLimit = maxOf(effectiveLimit * 5, 200)
+        val port = requireHourlyStatPort()
+
+        val ipSignals = port.loadRiskIpSignals(effectiveStart, effectiveEnd, candidateLimit)
+        val accountSignals = port.loadRiskAccountSignals(effectiveStart, effectiveEnd, candidateLimit)
+        val latencyBuckets = port.loadLatencyWindowBuckets(effectiveStart, effectiveEnd, effectiveWindowMinutes)
+        val durationSeconds = Duration.between(effectiveStart, effectiveEnd).seconds.coerceAtLeast(1L)
+
+        val evaluation = AccessLogRiskEvaluator.evaluate(
+            ipSignals = ipSignals,
+            accountSignals = accountSignals,
+            latencyBuckets = latencyBuckets,
+            windowDurationSeconds = durationSeconds,
+            windowMinutes = effectiveWindowMinutes,
+            thresholds = riskThresholds,
+            limit = effectiveLimit,
+        )
+        return AccessLogRiskAnalysisResult(
+            startTime = effectiveStart,
+            endTime = effectiveEnd,
+            windowMinutes = effectiveWindowMinutes,
+            evaluation = evaluation,
+        )
+    }
 
     // ── 租户视角（总部 / 校区 / 个人） ──────────────────────────────────────
 
@@ -145,6 +215,71 @@ class AccessLogQueryService(
             ),
         )
         return queryPort.overview(criteria)
+    }
+
+    /**
+     * 租户/校区小时级预聚合统计（严格遵守 ACC-DEC-03 与 ACC-DEC-04）：
+     * 仅返回当前租户/校区下 `TENANT` / `CAMPUS` 范围记录，排除平台管理员、匿名与跨租户越权探测。
+     */
+    fun hourlyStatsForTenant(
+        principal: AccountPrincipal,
+        currentCampusId: Long?,
+        startTime: Instant?,
+        endTime: Instant?,
+        campusIdFilter: Long?,
+        routePattern: String?,
+        limit: Int = 500,
+    ): HourlyStatQueryResult {
+        validateTimeRange(startTime, endTime, allowEqual = true)
+        val tenantId = principal.tenantId ?: throw BizException(ErrorCode.TENANT_CONTEXT_MISSING)
+        val scope = resolveTenantViewScope(principal, currentCampusId)
+
+        val effectiveCampusId: Long?
+        val effectiveScopes: Set<AccessScope>
+        when (scope) {
+            is TenantViewScope.TenantAll -> {
+                effectiveCampusId = campusIdFilter
+                effectiveScopes = if (campusIdFilter != null) {
+                    setOf(AccessScope.CAMPUS)
+                } else {
+                    TENANT_VISIBLE_SCOPES
+                }
+            }
+
+            is TenantViewScope.CampusOnly -> {
+                if (campusIdFilter != null && campusIdFilter != scope.campusId) {
+                    throw BizException(ErrorCode.ACCESS_DENIED)
+                }
+                effectiveCampusId = scope.campusId
+                effectiveScopes = setOf(AccessScope.CAMPUS)
+            }
+
+            is TenantViewScope.SelfOnly -> {
+                throw BizException(ErrorCode.ACCESS_DENIED)
+            }
+        }
+
+        return requireHourlyStatPort().query(
+            HourlyStatQueryCriteria(
+                startTime = startTime,
+                endTime = endTime,
+                tenantId = tenantId,
+                campusId = effectiveCampusId,
+                routePattern = routePattern?.trim()?.takeIf { it.isNotEmpty() },
+                accessScopes = effectiveScopes,
+                limit = limit.coerceIn(1, 2_000),
+            ),
+        )
+    }
+
+    private fun requireHourlyStatPort(): AccessLogHourlyStatPort =
+        hourlyStatPort ?: throw IllegalStateException("AccessLogHourlyStatPort is not configured")
+
+    private fun validateTimeRange(startTime: Instant?, endTime: Instant?, allowEqual: Boolean) {
+        if (startTime != null && endTime != null) {
+            val invalid = if (allowEqual) startTime.isAfter(endTime) else !endTime.isAfter(startTime)
+            if (invalid) throw BizException(ErrorCode.PARAM_INVALID)
+        }
     }
 
     private fun buildTenantCriteria(
