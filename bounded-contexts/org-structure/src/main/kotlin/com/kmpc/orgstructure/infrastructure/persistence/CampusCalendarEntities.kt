@@ -1,13 +1,13 @@
 package com.kmpc.orgstructure.infrastructure.persistence
 
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAction
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAudit
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAuditAction
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarDefinition
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarPreviewRecord
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarReceipt
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateState
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAction
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAudit
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAuditAction
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarDefinition
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarPreviewRecord
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarReceipt
+import com.kmpc.orgstructure.domain.calendar.CalendarDateState
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
 import com.kmpc.platform.persistence.jpa.OptAuditedEntity
 import com.kmpc.platform.persistence.tenant.TenantTable
 import com.kmpc.platform.persistence.tenant.TenantTableScope

@@ -15,16 +15,16 @@ import com.kmpc.orgstructure.application.query.CALENDAR_SET
 import com.kmpc.orgstructure.application.query.CALENDAR_TENANT_SCOPE
 import com.kmpc.orgstructure.application.query.CAMPUS_LIFECYCLE
 import com.kmpc.orgstructure.application.query.CampusCalendarQueryService
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateState
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateType
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAction
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAuditFilter
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarConflictException
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarDefinition
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarLifecycle
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarRuleException
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarSelection
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarDraftRow
+import com.kmpc.orgstructure.domain.calendar.CalendarDateState
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAction
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAuditFilter
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarConflictException
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarDefinition
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarLifecycle
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarRuleException
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarSelection
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarDraftRow
 import com.kmpc.platform.persistence.tenant.TenantContext
 import com.kmpc.platform.testing.MySqlTestSupport
 import com.kmpc.platform.testing.TestTables
@@ -62,7 +62,6 @@ import kotlin.test.assertTrue
 
 @SpringBootTest(
     classes = [AcademicTermRepositoryIntegrationTest.TestApplication::class, CampusCalendarIntegrationTest.ClockConfig::class],
-    properties = ["kmp.calendar.v2.enabled=true"],
 )
 class CampusCalendarIntegrationTest {
     @Autowired private lateinit var commands: CampusCalendarChangeService

@@ -10,8 +10,8 @@ import com.kmpc.contracts.security.AccountPrincipal
 import com.kmpc.contracts.security.CampusContext
 import com.kmpc.identityaccess.infrastructure.catalog.TenantAdminRoleProvisioner
 import com.kmpc.orgstructure.application.clazz.AcademicTermQueryPort
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarLifecycle
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarOrganization
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarLifecycle
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarOrganization
 import com.kmpc.orgstructure.domain.orgnode.CampusListReader
 import com.kmpc.platform.persistence.tenant.TenantContext
 import com.kmpc.staffing.application.query.EmployeeQueryService

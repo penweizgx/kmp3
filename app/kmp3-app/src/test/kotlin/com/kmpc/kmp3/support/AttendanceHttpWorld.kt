@@ -379,26 +379,55 @@ class AttendanceHttpWorld(
         ).expectStatus(200)
     }
 
+    /** 通过新版校区日历预览与确认接口批量设置指定日期类型（使用员工令牌，自动处理历史日期确认）。 */
+    fun setCampusCalendarDays(
+        campus: Long,
+        dates: List<LocalDate>,
+        type: String,
+        remark: String,
+        reason: String = "测试校历准备",
+    ) {
+        if (dates.isEmpty()) return
+        val preview = postJson(
+            "/api/org/calendar/campuses/$campus/changes/preview",
+            json(
+                "action" to "SET",
+                "selection" to mapOf("dates" to dates.map(LocalDate::toString)),
+                "definition" to mapOf("type" to type, "remark" to remark),
+            ),
+            campusAdminToken,
+            tenantId,
+        ).expectStatus(200)
+        val previewToken = preview.jsonText("$.data.previewToken")
+        val historyRequired = preview.jsonBoolean("$.data.historyConfirmationRequired")
+        postJson(
+            "/api/org/calendar/campuses/$campus/changes/confirm",
+            json(
+                "previewToken" to previewToken,
+                "overwriteConfirmed" to true,
+                "historyConfirmed" to historyRequired,
+                "operationReason" to if (historyRequired) reason else null,
+            ),
+            campusAdminToken,
+            tenantId,
+        ).expectStatus(200)
+    }
+
     /**
      * 让 [date] 成为**应考勤日**。
      *
-     * 校历的合成口径是「校区覆盖 > 全局模板 > 自然日」：工作日没有行也是 `WORKING`（应考勤日），
-     * 而周六/周日默认 `CAMPUS_HOLIDAY`。因此只有落在周末的"今天"才需要写一条校区覆盖。
+     * 校历的合成口径是「校区定义 > 国家已发布 > 自然日」：工作日默认需考勤，
+     * 而周六/周日默认休息日。因此只有落在周末的日期才需要设置 `DESIGNATED_NORMAL_DAY`。
      */
     fun ensureAttendanceDay(campus: Long, date: LocalDate) {
         val weekday = date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY
         if (weekday) return
-        postJson(
-            "/api/org/calendar/campuses/$campus/overrides",
-            json(
-                "fromDate" to date.toString(),
-                "toDate" to date.toString(),
-                "type" to "CAMPUS_WORKDAY",
-                "remark" to "考勤演示：周末设为工作日",
-            ),
-            operatorToken,
-            tenantId,
-        ).expectStatus(200)
+        setCampusCalendarDays(
+            campus = campus,
+            dates = listOf(date),
+            type = "DESIGNATED_NORMAL_DAY",
+            remark = "考勤演示：周末设为工作日",
+        )
     }
 
     // ── 账号 / 入驻 ────────────────────────────────────────────────────────

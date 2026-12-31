@@ -6,8 +6,8 @@ import com.kmpc.contracts.vo.ResourceNode
 import com.kmpc.contracts.vo.ResourceType
 
 /**
- * org-structure 声明的 UI 资源树与权限码目录（`org.*` 16 个租户码 + `platform.calendar.*` 3 个平台码）。
- * 一个行为一个权限码，[PENDING_WIRING] 已清空；国家日历发布入口默认门控。
+ * org-structure 声明的 UI 资源树与权限码目录（`org.*` 租户码 + `platform.calendar.*` 3 个平台码）。
+ * 一个行为一个权限码，[PENDING_WIRING] 已清空；国家日历导入/发布入口均已默认启用。
  * 完整权限矩阵与裁决记录见 `docs/backend/design-notes/org-structure.md#orgresourcecatalogkt`。
  */
 class OrgResourceCatalog : ResourceCatalogPort {
@@ -124,7 +124,6 @@ class OrgResourceCatalog : ResourceCatalogPort {
             sort = 30,
         )
 
-        val CALENDAR_IMPORT = button(CALENDAR, "import", "导入全局节假日", "org:calendar:import", 10)
         val CALENDAR_OVERRIDE = button(CALENDAR, "override", "校区覆盖", "org:calendar:override", 20)
         val CALENDAR_RESTORE = button(CALENDAR, "restore", "撤销覆盖", "org:calendar:restore", 30)
 
@@ -181,7 +180,6 @@ class OrgResourceCatalog : ResourceCatalogPort {
             TERM_MENU,
             TERM_MANAGE,
             CALENDAR_MENU,
-            CALENDAR_IMPORT,
             CALENDAR_OVERRIDE,
             CALENDAR_RESTORE,
             CALENDAR_LOGS,
@@ -193,11 +191,6 @@ class OrgResourceCatalog : ResourceCatalogPort {
 
         /**
          * **已声明、但后端还没有消费点**的权限码（2026-09-23 引入，2026-10-04 清空）。
-         *
-         * 本上下文**为空**：16 个码全部有 `@PreAuthorize` 消费点——6 个 `@RestController` 类的
-         * **29 个端点**在 Phase 4.1-A / S4 一次性接线（当时 28 个；2026-10-04 S-a 新增的
-         * T17 `GET /api/org/nodes` **复用** `org:node:read`，因此没有新增码、这份清单仍然为空）
-         * （`CalendarController` 的两个"没有专属码"的读端点复用 `org:calendar:read`，见类 KDoc）。
          *
          * 这份清单存在是为了让守卫（`ResourceWiringRulesTest`）的例外在代码里可读——
          * **空集本身就是"这里没有欠账"的断言**：给本上下文新加一个码却忘了接线的，

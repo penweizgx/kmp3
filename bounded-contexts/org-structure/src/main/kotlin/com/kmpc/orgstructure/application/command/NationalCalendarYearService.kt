@@ -1,8 +1,8 @@
 package com.kmpc.orgstructure.application.command
 
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarDraftRow
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYear
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearPort
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarDraftRow
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYear
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearPort
 import com.kmpc.platform.outbox.OutboxEventCodec
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional

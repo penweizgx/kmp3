@@ -1,6 +1,5 @@
 package com.kmpc.contracts.event
 
-import com.kmpc.contracts.vo.CalendarDay
 import com.kmpc.contracts.vo.ClazzStatus
 import com.kmpc.contracts.vo.ClazzType
 import com.kmpc.platform.domain.DomainEvent
@@ -12,11 +11,10 @@ import java.util.UUID
  * org-structure 的**跨上下文**集成事件（发布语言）。
  *
  * 只放被其他上下文订阅的事件：
- * - E4/E5/E6 班级事件 → staffing（任教截断与可见范围）、enrollment（分入班校验/毕业提案）、attendance（点名范围）；
- * - E8/E9 日历覆盖事件 → attendance（点名骨架重算）。
+ * - E4/E5/E6 班级事件 → staffing（任教截断与可见范围）、enrollment（分入班校验/毕业提案）、attendance（点名范围）。
  *
  * 仅本上下文消费的事件（E1 `CampusOpenedEvt`、E2 `DepartmentCreatedEvt`、
- * E3 `OrgNodeRenamedEvt`、E7 `GlobalCalendarImportedEvt`）留在 org-structure 的 `domain` 包内，
+ * E3 `OrgNodeRenamedEvt`）留在 org-structure 的 `domain` 包内，
  * 不进契约模块——契约模块只承载"跨边界"的东西（§2.2 补充）。
  *
  * 这些是**租户事件**（不实现 `PlatformEvent`）：写入 `t_outbox_event_<tenantId>`，
@@ -129,27 +127,5 @@ data class ClazzReopenedEvt(
     val reopenedAt: Instant,
     override val eventId: UUID = UUID.randomUUID(),
     override val aggregateId: String = clazzId.toString(),
-    override val occurredAt: Instant = Instant.now(),
-) : DomainEvent
-
-/** E8 `CalendarDayOverriddenEvt` —— 校区日历覆盖（消费方：attendance 重算点名骨架）。 */
-data class CalendarDayOverriddenEvt(
-    val calendarId: Long,
-    val tenantId: Long,
-    val campusId: Long,
-    val days: List<CalendarDay>,
-    override val eventId: UUID = UUID.randomUUID(),
-    override val aggregateId: String = calendarId.toString(),
-    override val occurredAt: Instant = Instant.now(),
-) : DomainEvent
-
-/** E9 `CalendarDayRestoredEvt` —— 撤销某日的校区覆盖。 */
-data class CalendarDayRestoredEvt(
-    val calendarId: Long,
-    val tenantId: Long,
-    val campusId: Long,
-    val date: LocalDate,
-    override val eventId: UUID = UUID.randomUUID(),
-    override val aggregateId: String = calendarId.toString(),
     override val occurredAt: Instant = Instant.now(),
 ) : DomainEvent

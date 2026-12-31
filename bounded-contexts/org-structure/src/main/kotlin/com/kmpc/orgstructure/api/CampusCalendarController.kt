@@ -8,19 +8,19 @@ import com.kmpc.orgstructure.application.command.CampusCalendarChangeService
 import com.kmpc.orgstructure.application.command.CampusCalendarConfirmation
 import com.kmpc.orgstructure.application.command.CampusCalendarPreviewCommand
 import com.kmpc.orgstructure.application.query.CampusCalendarQueryService
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateSource
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateState
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateType
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAccessException
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAction
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAuditAction
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarAuditFilter
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarDefinition
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarConflictException
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarRuleException
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarSelection
-import com.kmpc.orgstructure.domain.calendar.v2.InvalidCampusCalendarException
-import com.kmpc.orgstructure.domain.calendar.v2.invalidCalendarField
+import com.kmpc.orgstructure.domain.calendar.CalendarDateSource
+import com.kmpc.orgstructure.domain.calendar.CalendarDateState
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAccessException
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAction
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAuditAction
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAuditFilter
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarDefinition
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarConflictException
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarRuleException
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarSelection
+import com.kmpc.orgstructure.domain.calendar.InvalidCampusCalendarException
+import com.kmpc.orgstructure.domain.calendar.invalidCalendarField
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -38,7 +38,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
 @RestController
-@RequestMapping("/api/org/calendar/v2")
+@RequestMapping("/api/org/calendar")
 open class CampusCalendarController(
     private val queries: CampusCalendarQueryService,
     private val commands: CampusCalendarChangeService,

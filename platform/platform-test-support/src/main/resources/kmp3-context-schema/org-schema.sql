@@ -2,12 +2,12 @@
 -- org-structure 模版表 DDL（Phase 0.7.3；班级模型 2026-09-29 切到 v4 单层模型）
 -- ═══════════════════════════════════════════════════════════════════════════════
 --
--- 五张**租户级**表（前缀 `t_`，不含租户后缀）：
+-- 主要**租户级**表（前缀 `t_`，不含租户后缀）：
 --   t_org_node      组织节点（HQ 总部 / CAMPUS 校区 / DEPARTMENT 部门，单表 + 类型列；校区学段保留列 + 扩展配置 JSON）
 --   t_clazz         班级（v4 单层模型：长期唯一身份 + 类型 + 学期引用，**不存任何日期**）
---   t_calendar      工作日历行（GLOBAL 全局模板 与 CAMPUS 校区覆盖**同一张表**，用 scope 列区分）
 --   t_academic_term 学期（唯一时间容器：升级型 / 自由型；班级只引用它，不自带日期）
 --   t_clazz_command 班级命令幂等记录（原 `t_clazz_v3_command` 改名保留）
+--   t_calendar_guard / t_campus_calendar_day / t_campus_calendar_preview / t_campus_calendar_audit 新版校区日历表
 --
 -- 使用方式（ADR-0001 / ADR-0004）：
 --   1. 模版表由本脚本创建，接受 `spring.jpa.hibernate.ddl-auto=validate` 的启动期校验——
@@ -33,8 +33,7 @@
 --   `t_clazz_group` / `t_clazz_period`（含 JSON 列）已整段删除，`t_clazz_v3_command` 改名为
 --   `t_clazz_command`。**沿用旧结构的开发库必须跑 `scripts/migrate-clazz-v4.sh`**（幂等；
 --   它会 DROP 班级表，属破坏性且无数据迁移 ⇒ 需要 `--yes`；见 `docs/RUNBOOK.md` §二）。
---   ⚠️ **`t_calendar` 与班级模型无关**：它是"哪些日子是工作日"的日历（AD-7：`GLOBAL` 全局模板 +
---   `CAMPUS` 校区覆盖），`staffing` 也在用 ⇒ 切班级模型时**不要动它**。
+--   旧表 `t_calendar` 已随日历重构下线（迁移见 `V009__retire_legacy_calendar.sql`）。
 --
 -- 列名说明：部分列刻意避开 MySQL 关键字（`type`、`scope`），改为 `org_node_type` / `calendar_scope`
 -- 这类带前缀的名字；实体侧用 `@Column(name = ...)` 显式映射，Kotlin 属性名保持领域词汇不变。
@@ -117,36 +116,6 @@ CREATE TABLE IF NOT EXISTS t_clazz
   DEFAULT CHARSET = utf8mb4 COMMENT 'org-structure 班级 v4 单层模型（模版表，租户分表 = 本表 + _<tenantId>）';
 
 -- ── 工作日历 ──────────────────────────────────────────────────────────────────
---
--- AD-7 的核心：全局模板与校区覆盖是**同一个聚合**，用 scope 列区分。
--- V1 用魔法值 schId=0 表示全局并为此写了特判端口，这里不存在那套东西。
---
--- campus_id 对 GLOBAL 行取**空串而不是 NULL**：MySQL 的唯一键不认为两个 NULL 相等，
--- 用可空列做唯一键会让"同一天插入两行全局模板"不被拦住——而那正是 R6
--- （按年整体替换）要防的重复。UK 里同时带 calendar_year 是冗余的（date 已含年份），
--- 但保留它能让"按年查行"的索引前缀命中更直接。
---
--- ⚠️ **本表与班级模型无关**（它是工作日历，`staffing` 也在用）⇒ 班级 v4 切换**不动它**。
-CREATE TABLE IF NOT EXISTS t_calendar
-(
-    id              BIGINT NOT NULL COMMENT '行 id（雪花 id，应用侧生成）',
-    calendar_scope  VARCHAR(16) NOT NULL COMMENT 'GLOBAL 全局模板 / CAMPUS 校区覆盖（AD-7）',
-    campus_id       BIGINT NOT NULL COMMENT '校区 id；GLOBAL 行为空串（UK 需要）',
-    calendar_year   INT         NOT NULL COMMENT '年份（R6 全局模板按年整体替换）',
-    calendar_date   DATE        NOT NULL COMMENT '日期',
-    day_type        VARCHAR(24) NOT NULL COMMENT 'HOLIDAY / ADJUSTED_WORKDAY / CAMPUS_WORKDAY / CAMPUS_HOLIDAY',
-    remark          VARCHAR(200) NULL COMMENT '备注（随事件与行落库）',
-    opt_created_at  BIGINT      NOT NULL COMMENT '记录首次插入数据库的时间戳',
-    opt_modified_at BIGINT      NOT NULL COMMENT '数据最新修改时间戳',
-    opt_version     INT         NOT NULL DEFAULT 0 COMMENT '数据修改的版本号',
-    opt_deleted     BIGINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除标记：0 未删除，已删除存该行 id',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_calendar_scope_campus_date (calendar_scope, campus_id, calendar_date),
-    KEY idx_calendar_scope_year (calendar_scope, calendar_year),
-    KEY idx_calendar_campus_range (calendar_scope, campus_id, calendar_date)
-) ENGINE = InnoDB
-  DEFAULT CHARSET = utf8mb4 COMMENT 'org-structure 工作日历行（模版表，租户分表 = 本表 + _<tenantId>）';
-
 -- ── 学期（班级 v4 的唯一时间容器）─────────────────────────────────────────────
 --
 -- 沿用 v3 的 `AcademicTerm` 聚合，v4 改语义两处、补两列、收窄一列（README §4.2 / C18）：

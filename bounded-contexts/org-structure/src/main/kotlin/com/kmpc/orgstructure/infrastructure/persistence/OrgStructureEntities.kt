@@ -1,7 +1,5 @@
 package com.kmpc.orgstructure.infrastructure.persistence
 
-import com.kmpc.contracts.vo.CalendarScope
-import com.kmpc.contracts.vo.DayType
 import com.kmpc.contracts.vo.OrgNodeType
 import com.kmpc.platform.persistence.jpa.OptAuditedEntity
 import com.kmpc.platform.persistence.tenant.TenantTable
@@ -14,7 +12,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
-import java.time.LocalDate
 
 /*
  * org-structure 的 JPA 映射（ADR-0005）。
@@ -124,80 +121,3 @@ class OrgNodeEntity : OptAuditedEntity() {
 
 /** JSON 列的显式类型别名：扁平对象，值必须是 JSON 支持的原生类型。 */
 typealias CampusConfigJson = Map<String, Any?>
-
-/**
- * 日历行（`t_calendar`）。
- *
- * **一行 = 一天**（不是"一个 Calendar 聚合一行"）：全局模板与校区覆盖都在这一张表里，
- * 用 `scope` 区分（AD-7）。主键 `calendar_row_id` 由应用侧生成；
- * 业务唯一性是 `(scope, campus_id, calendar_date)`，由 DDL 的 UK 与聚合（`Calendar` 的行集）共同保证。
- *
- * `campus_id` 对 GLOBAL 行是空串（不是 null）：MySQL 的 UK 不认为两个 null 相等，
- * 用可空列做唯一键会让"同一天插入两行全局模板"不被拦住——那正是 R6 按年替换要防的重复。
- */
-@Entity
-@Table(name = "t_calendar")
-@TenantTable(TenantTableScope.TENANT)
-class CalendarRowEntity : OptAuditedEntity() {
-
-    @Id
-    @Column(name = "id", length = 64, nullable = false)
-    var id: Long = 0
-        private set
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "calendar_scope", length = 16, nullable = false)
-    var scope: CalendarScope = CalendarScope.GLOBAL
-        private set
-
-    /** 校区 id；`scope=GLOBAL` 时是哨兵值 [Calendar.GLOBAL_CAMPUS_ID]（见类 KDoc 的 UK 理由）。 */
-    @Column(name = "campus_id", length = 64, nullable = false)
-    var campusId: Long = 0
-        private set
-
-    @Column(name = "calendar_year", nullable = false)
-    var year: Int = 0
-        private set
-
-    @Column(name = "calendar_date", nullable = false)
-    var date: LocalDate = LocalDate.MIN
-        private set
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "day_type", length = 24, nullable = false)
-    var dayType: DayType = DayType.WORKING
-        private set
-
-    @Column(name = "remark", length = 200)
-    var remark: String? = null
-        private set
-
-    // 审计列见 [OptAuditedEntity]（`opt_*` 四列，统一由基类声明）。
-
-    /**
-     * 建新行的唯一入口。
-     *
-     * 日历行**没有更新方法**：日历的写入语义只有三种（按年整体替换 / 逐日插入 / 逐日删除），
-     * 覆盖同一天的做法是"先删后插"（由 UK 与冲突判定共同保证唯一），
-     * 提供一个通用 `update` 只会让"R6 是按年替换"这条语义变得模糊。
-     */
-    fun create(
-        rowId: Long,
-        scope: CalendarScope,
-        campusId: Long,
-        year: Int,
-        date: LocalDate,
-        dayType: DayType,
-        remark: String?,
-    ) {
-        id = rowId
-        this.scope = scope
-        this.campusId = campusId
-        this.year = year
-        this.date = date
-        this.dayType = dayType
-        this.remark = remark
-    }
-
-    override fun toString(): String = "CalendarRowEntity($scope, $campusId, $date, $dayType)"
-}

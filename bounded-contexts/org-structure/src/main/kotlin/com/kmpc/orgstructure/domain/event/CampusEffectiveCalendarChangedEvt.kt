@@ -1,9 +1,9 @@
 package com.kmpc.orgstructure.domain.event
 
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateDefinition
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateSource
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateState
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.CalendarDateDefinition
+import com.kmpc.orgstructure.domain.calendar.CalendarDateSource
+import com.kmpc.orgstructure.domain.calendar.CalendarDateState
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
 import com.kmpc.platform.domain.DomainEvent
 import java.time.Instant
 import java.util.UUID

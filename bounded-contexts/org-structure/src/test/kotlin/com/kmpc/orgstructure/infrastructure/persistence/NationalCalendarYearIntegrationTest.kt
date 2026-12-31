@@ -2,13 +2,13 @@ package com.kmpc.orgstructure.infrastructure.persistence
 
 import com.kmpc.orgstructure.application.command.NationalCalendarYearService
 import com.kmpc.orgstructure.application.command.NationalCalendarPublicationService
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateType
-import com.kmpc.orgstructure.domain.calendar.v2.InvalidNationalCalendarDraftException
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarDraftRow
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarRevisionConflictException
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearInPastException
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearNotDraftException
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearState
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.InvalidNationalCalendarDraftException
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarDraftRow
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarRevisionConflictException
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearInPastException
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearNotDraftException
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearState
 import com.kmpc.platform.persistence.tenant.TenantContext
 import com.kmpc.platform.testing.TestTenants
 import org.junit.jupiter.api.AfterEach

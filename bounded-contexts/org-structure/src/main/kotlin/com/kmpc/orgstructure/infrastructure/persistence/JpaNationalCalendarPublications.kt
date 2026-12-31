@@ -1,9 +1,9 @@
 package com.kmpc.orgstructure.infrastructure.persistence
 
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicationAudit
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicationPort
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicationPreviewRecord
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicationReceipt
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicationAudit
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicationPort
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicationPreviewRecord
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicationReceipt
 import com.kmpc.platform.domain.id.IdGenerator
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType

@@ -1,13 +1,9 @@
 package com.kmpc.orgstructure.api
 
-import com.kmpc.contracts.vo.CalendarDay
-import com.kmpc.contracts.vo.DayType
 import com.kmpc.orgstructure.application.command.CommandResult
 import com.kmpc.orgstructure.domain.orgnode.CampusBriefView
 import com.kmpc.orgstructure.domain.orgnode.CampusConfigKey
 import com.kmpc.orgstructure.domain.orgnode.OrgNodeBriefView
-import java.time.LocalDate
-import java.time.YearMonth
 
 /*
  * api 层的请求/响应 DTO。
@@ -225,56 +221,12 @@ data class ReviseCampusConfigRequest(
     val reason: String? = null,
 )
 
-// ── 日历 ─────────────────────────────────────────────────────────────────────
-
-/** 全局模板导入请求（C6，按年整体替换）。 */
-data class ImportGlobalCalendarRequest(
-    val days: List<ImportCalendarDayRequest>,
-)
-
-/** 模板/覆盖的一行。 */
-data class ImportCalendarDayRequest(
-    val date: LocalDate,
-    val type: DayType,
-    val remark: String? = null,
-)
-
-/** 校区覆盖请求（C7）。 */
-data class OverrideCalendarRequest(
-    val fromDate: LocalDate,
-    val toDate: LocalDate,
-    val type: DayType,
-    val remark: String? = null,
-)
-
-/** 日历行响应。 */
-data class CalendarDayResponse(
-    val date: LocalDate,
-    val type: DayType,
-    /** 是否为需考勤日（`DayType.isAttendanceDay()` 的结果，不在本层重写规则）。 */
-    val attendanceDay: Boolean,
-    val remark: String?,
-) {
-    companion object {
-        fun of(day: CalendarDay): CalendarDayResponse =
-            CalendarDayResponse(day.date, day.type, day.type.isAttendanceDay(), day.remark)
-    }
-}
-
-/** 需考勤日清单响应。 */
-data class AttendanceDaysResponse(
-    val campusId: Long,
-    val month: String,
-    val days: List<LocalDate>,
-    val maxWorkingDate: LocalDate?,
-)
-
 // ── 通用 ─────────────────────────────────────────────────────────────────────
 
 /** 命令受理响应。 */
 data class CommandAcceptedResponse(
     val aggregateId: String,
-    /** 本次记录的领域事件数（0 = 无实际变化，例如重复撤销同一日的覆盖）。 */
+    /** 本次记录的领域事件数（0 = 无实际变化）。 */
     val recordedEvents: Int,
 ) {
     companion object {
@@ -282,14 +234,3 @@ data class CommandAcceptedResponse(
             CommandAcceptedResponse(result.aggregateId, result.recordedEvents)
     }
 }
-
-/*
- * 这里原先还有 `ErrorResponse`（`{error,message}`）与 `CalendarConflictResponse`
- * （`{message,conflicts}`）两个"错误体"DTO：它们只服务于本模块已删除的 advice，
- * 形状又与其它上下文/Spring 默认错误体不一致。统一返回体改造后错误体只有一种
- * ——`ApiResponse`（`{code,data,msg}`），冲突日期进 `data.conflicts`——
- * 因此这两个 DTO 一并删除，而不是留着当"没人用的兼容层"。
- */
-
-/** 月份解析辅助（`YYYY-MM`）。 */
-internal fun parseMonth(value: String): YearMonth = YearMonth.parse(value)

@@ -67,7 +67,7 @@ class ApiExceptionAdvice(
      *
      * 统一到 **400** 的理由见 [ErrorCode.INVARIANT_VIOLATED]：这类异常绝大多数是内容/格式校验
      * （"手机号格式不正确"），答成 409 是错的。真正需要 409 的**具体冲突**由带 409 码的
-     * `BizException` 表达（日历覆盖冲突 20003、账号/员工已关联 30003/30004）。
+     * `BizException` 表达（并发写冲突 90009、账号/员工已关联 30003/30004）。
      */
     @ExceptionHandler(InvariantViolationException::class)
     fun handleInvariantViolation(

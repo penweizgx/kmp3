@@ -232,9 +232,12 @@ class AttendanceD2RegressionIT {
     private fun ensureAttendanceDay(date: LocalDate): LocalDate {
         val roster = world.base.roster(date = date).expectStatus(200)
         if (roster.jsonBoolean("$.data.calendarDay.attendanceDay")) return date
-        world.base.postJson("/api/org/calendar/campuses/${world.base.campusId}/overrides",
-            json("fromDate" to date.toString(), "toDate" to date.toString(), "type" to "CAMPUS_WORKDAY", "remark" to "跨班日志补足"),
-            world.base.operatorToken, world.base.tenantId).expectStatus(200)
+        world.base.setCampusCalendarDays(
+            campus = world.base.campusId,
+            dates = listOf(date),
+            type = "DESIGNATED_NORMAL_DAY",
+            remark = "跨班日志补足",
+        )
         return date
     }
 

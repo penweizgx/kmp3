@@ -2,7 +2,7 @@ package com.kmpc.orgstructure.application.command
 
 import com.kmpc.contracts.response.BizException
 import com.kmpc.contracts.response.ErrorCode
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYear
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYear
 import com.kmpc.orgstructure.domain.event.NationalCalendarYearPublishedEvt
 import com.kmpc.orgstructure.domain.event.toPublishedDay
 import com.kmpc.platform.outbox.OutboxEventCodec

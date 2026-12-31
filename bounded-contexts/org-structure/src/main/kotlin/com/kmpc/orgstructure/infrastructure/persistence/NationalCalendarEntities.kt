@@ -1,11 +1,11 @@
 package com.kmpc.orgstructure.infrastructure.persistence
 
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateType
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarDraftRow
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicationAudit
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicationPreviewRecord
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYear
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearState
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarDraftRow
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicationAudit
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicationPreviewRecord
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYear
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearState
 import com.kmpc.platform.persistence.jpa.OptAuditedEntity
 import com.kmpc.platform.persistence.tenant.TenantTable
 import com.kmpc.platform.persistence.tenant.TenantTableScope

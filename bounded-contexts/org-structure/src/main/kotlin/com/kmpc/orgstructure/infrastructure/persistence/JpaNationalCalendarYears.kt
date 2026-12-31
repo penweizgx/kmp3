@@ -1,8 +1,8 @@
 package com.kmpc.orgstructure.infrastructure.persistence
 
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYear
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearPort
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearState
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYear
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearPort
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearState
 import com.kmpc.platform.domain.id.IdGenerator
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType

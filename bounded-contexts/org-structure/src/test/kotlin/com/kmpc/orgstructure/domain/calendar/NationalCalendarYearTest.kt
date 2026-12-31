@@ -1,4 +1,4 @@
-package com.kmpc.orgstructure.domain.calendar.v2
+package com.kmpc.orgstructure.domain.calendar
 
 import com.kmpc.platform.domain.InvariantViolationException
 import java.time.Instant

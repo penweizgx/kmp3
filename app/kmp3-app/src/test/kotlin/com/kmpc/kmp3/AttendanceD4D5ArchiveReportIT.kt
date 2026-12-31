@@ -79,19 +79,17 @@ class AttendanceD4D5ArchiveReportIT {
         prevAttDays = roster.jsonList("$.data.attendanceDates").map { LocalDate.parse(it.toString()) }
         assertTrue(prevAttDays.isNotEmpty(), "上一自然月应存在应考勤日")
 
-        // 零考勤班月夹具：在 zeroAttMonth 建新班并将所有工作日覆盖为休息日
+        // 零考勤班月夹具：在 zeroAttMonth 建新班并将整月所有日期覆盖为休息日（含国家调休补班日）
         zeroClazzId = world.createClazz(world.campusId, world.termId, "零日班", startGradeLevel = "K2")
         zeroStudentId = world.createStudent("沈清晏", AttendanceHttpWorld.nextPhone())
         world.assignPrimaryMembership(zeroStudentId, zeroClazzId, validFrom = zeroAttMonth.atDay(1))
-        val weekdays = (1..zeroAttMonth.lengthOfMonth()).map { zeroAttMonth.atDay(it) }
-            .filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }
-        weekdays.forEach { d ->
-            world.postJson(
-                "/api/org/calendar/campuses/${world.campusId}/overrides",
-                json("fromDate" to d.toString(), "toDate" to d.toString(), "type" to "CAMPUS_HOLIDAY", "remark" to "零考勤测试"),
-                world.operatorToken, world.tenantId,
-            ).expectStatus(200)
-        }
+        val allDays = (1..zeroAttMonth.lengthOfMonth()).map { zeroAttMonth.atDay(it) }
+        world.setCampusCalendarDays(
+            campus = world.campusId,
+            dates = allDays,
+            type = "DESIGNATED_REST_DAY",
+            remark = "零考勤测试",
+        )
     }
 
     @AfterAll

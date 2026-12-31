@@ -5,18 +5,28 @@ import com.kmpc.contracts.event.TenantRegisteredEvt
 import com.kmpc.contracts.port.CalendarQueryPort
 import com.kmpc.contracts.port.StructureQueryPort
 import com.kmpc.contracts.port.TenantCampusCountPort
+import com.kmpc.contracts.security.AccountPrincipal
 import com.kmpc.contracts.vo.DayType
 import com.kmpc.contracts.vo.OrgNodeType
-import com.kmpc.orgstructure.application.command.CalendarCommandHandler
+import com.kmpc.orgstructure.application.command.CampusCalendarChangeService
+import com.kmpc.orgstructure.application.command.CampusCalendarConfirmation
+import com.kmpc.orgstructure.application.command.CampusCalendarPreviewCommand
 import com.kmpc.orgstructure.application.command.CreateDepartmentCmd
-import com.kmpc.orgstructure.application.command.ImportCalendarDay
-import com.kmpc.orgstructure.application.command.ImportGlobalCalendarCmd
 import com.kmpc.orgstructure.application.command.ModifyOrgNodeCmd
+import com.kmpc.orgstructure.application.command.NationalCalendarPublicationService
+import com.kmpc.orgstructure.application.command.NationalCalendarYearService
 import com.kmpc.orgstructure.application.command.OpenCampusCmd
 import com.kmpc.orgstructure.application.command.OrgNodeCommandHandler
-import com.kmpc.orgstructure.application.command.OverrideCalendarDaysCmd
-import com.kmpc.orgstructure.application.command.RestoreCalendarDayCmd
-import com.kmpc.orgstructure.domain.calendar.CalendarOverrideConflictException
+import com.kmpc.orgstructure.application.query.CALENDAR_DELETE
+import com.kmpc.orgstructure.application.query.CALENDAR_LOGS
+import com.kmpc.orgstructure.application.query.CALENDAR_READ
+import com.kmpc.orgstructure.application.query.CALENDAR_SET
+import com.kmpc.orgstructure.application.query.CALENDAR_TENANT_SCOPE
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarAction
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarDefinition
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarSelection
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarDraftRow
 import com.kmpc.orgstructure.domain.orgnode.OrgNodeNumbering
 import com.kmpc.orgstructure.domain.port.OrgNodeRepository
 import com.kmpc.orgstructure.infrastructure.event.OrgStructureTenantEventListener
@@ -112,7 +122,13 @@ class OrgStructureIntegrationTest {
 
     @Autowired private lateinit var orgNodeCommands: OrgNodeCommandHandler
 
-    @Autowired private lateinit var calendarCommands: CalendarCommandHandler
+    @Autowired private lateinit var campusCalendarChanges: CampusCalendarChangeService
+
+    @Autowired private lateinit var nationalYears: NationalCalendarYearService
+
+    @Autowired private lateinit var nationalPublications: NationalCalendarPublicationService
+
+    @Autowired private lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
 
     @Autowired private lateinit var stepReporting: InMemoryOnboardingStepReportingPort
 
@@ -335,107 +351,121 @@ class OrgStructureIntegrationTest {
     }
 
     @Test
-    fun `日历命令经端口合成：全局模板、校区覆盖、撤销三层优先级`() {
+    fun `日历命令经端口合成：国家发布、校区定义、删除三层优先级`() {
         provisionHeadquartersViaEvent(tenantA, "日历测试机构")
         val campusId = openCampus(tenantA, "总校")
+        val year = 9877
+        val actorId = 7_000_000_099L
+        val principal = AccountPrincipal(
+            actorId, tenantA, 900_050_100_099L, "日历集成测试员",
+            setOf(CALENDAR_TENANT_SCOPE, CALENDAR_READ, CALENDAR_SET, CALENDAR_DELETE, CALENDAR_LOGS),
+            "org-it-calendar",
+        )
+        assertEquals(0L, jdbc.queryForObject("select count(*) from p_national_calendar_guard where id = ?", Long::class.javaObjectType, year))
+        assertEquals(0L, jdbc.queryForObject("select count(*) from p_national_calendar_year where id = ?", Long::class.javaObjectType, year))
+        try {
+            val holiday = LocalDate.of(year, 5, 1) // 星期二（自然工作日）
+            val second = LocalDate.of(year, 5, 2) // 星期三
+            val makeup = LocalDate.of(year, 5, 5) // 星期六（自然休息日）
 
-        val year = 2026
-        TenantContext.runWith(tenantA) {
-            val imported = calendarCommands.handle(
-                ImportGlobalCalendarCmd(
-                    year = year,
-                    days = listOf(
-                        ImportCalendarDay(LocalDate.of(2026, 5, 1), DayType.HOLIDAY, "劳动节"),
-                        ImportCalendarDay(LocalDate.of(2026, 5, 9), DayType.ADJUSTED_WORKDAY, "调休上班"),
-                    ),
+            val draft = nationalYears.replaceDraft(
+                year, null,
+                listOf(
+                    NationalCalendarDraftRow(holiday, CalendarDateType.NATIONAL_HOLIDAY, "劳动节"),
+                    NationalCalendarDraftRow(makeup, CalendarDateType.NATIONAL_MAKEUP_WORKDAY, "调休上班"),
                 ),
+                actorId,
             )
-            assertEquals(1, imported.recordedEvents)
+            val pubPreview = nationalPublications.preview(year, draft.revision!!, actorId)
+            nationalPublications.confirm(year, pubPreview.previewToken, true, actorId)
 
-            // E7 落库
-            assertTrue(
-                OrgStructureEventTypeRegistrar.NAME_GLOBAL_CALENDAR_IMPORTED in outboxEventTypes(tenantA),
+            val nationalEvents = MySqlTestSupport.queryStrings(
+                dataSource,
+                "SELECT DISTINCT event_type FROM p_outbox_event WHERE aggregate_id = '$year'",
             )
+            assertTrue(OrgStructureEventTypeRegistrar.NAME_NATIONAL_CALENDAR_YEAR_PUBLISHED in nationalEvents)
 
-            // 全局模板：5 月 1 日不可考勤；5 月 9 日（周六）被调休成需考勤日
-            assertFalse(calendarPort.isWorkingDay(campusId, LocalDate.of(2026, 5, 1)))
-            assertTrue(
-                calendarPort.isWorkingDay(campusId, LocalDate.of(2026, 5, 9)),
-                "全局 ADJUSTED_WORKDAY 必须让自然周六变成需考勤日",
-            )
+            TenantContext.runWith(tenantA) {
+                assertFalse(calendarPort.isWorkingDay(campusId, holiday))
+                assertTrue(
+                    calendarPort.isWorkingDay(campusId, makeup),
+                    "国家 NATIONAL_MAKEUP_WORKDAY 必须让自然周末变成需考勤日",
+                )
 
-            // 幂等：同一份模板再导一次，结果不变（R6 按年整体替换）
-            calendarCommands.handle(
-                ImportGlobalCalendarCmd(
-                    year = year,
-                    days = listOf(
-                        ImportCalendarDay(LocalDate.of(2026, 5, 1), DayType.HOLIDAY, "劳动节"),
-                        ImportCalendarDay(LocalDate.of(2026, 5, 9), DayType.ADJUSTED_WORKDAY, "调休上班"),
-                    ),
-                ),
-            )
-            assertEquals(2L, MySqlTestSupport.count(dataSource, "t_calendar_$tenantA"), "按年替换必须是幂等的")
-
-            // 校区覆盖优先于全局模板：校区把 5 月 1 日设为上课日
-            calendarCommands.handle(
-                OverrideCalendarDaysCmd(
-                    campusId = campusId,
-                    fromDate = LocalDate.of(2026, 5, 1),
-                    toDate = LocalDate.of(2026, 5, 2),
-                    type = DayType.CAMPUS_WORKDAY,
-                    remark = "校区补课",
-                ),
-            )
-            assertTrue(calendarPort.isWorkingDay(campusId, LocalDate.of(2026, 5, 1)), "校区覆盖必须压掉全局 HOLIDAY")
-            assertEquals(
-                DayType.CAMPUS_WORKDAY,
-                calendarPort.monthView(campusId, YearMonth.of(2026, 5))
-                    .single { it.date == LocalDate.of(2026, 5, 1) }.type,
-            )
-
-            // 冲突整单拒绝并报冲突日期（R5）
-            val conflict = assertFailsWith<CalendarOverrideConflictException> {
-                calendarCommands.handle(
-                    OverrideCalendarDaysCmd(
-                        campusId = campusId,
-                        fromDate = LocalDate.of(2026, 5, 2),
-                        toDate = LocalDate.of(2026, 5, 3),
-                        type = DayType.CAMPUS_HOLIDAY,
+                // 校区定义优先于国家已发布：将 5 月 1 日与 2 日设为指定正常日
+                val setPreview = campusCalendarChanges.preview(
+                    principal, campusId,
+                    CampusCalendarPreviewCommand(
+                        CampusCalendarAction.SET,
+                        CampusCalendarSelection(from = holiday, to = second),
+                        CampusCalendarDefinition(CalendarDateType.DESIGNATED_NORMAL_DAY, "校区补课"),
+                        false, null,
                     ),
                 )
+                val setReceipt = campusCalendarChanges.confirm(
+                    principal, campusId,
+                    CampusCalendarConfirmation(checkNotNull(setPreview.previewToken), true, setPreview.historyConfirmationRequired, null),
+                )
+                assertEquals(2, setReceipt.changedCount)
+                assertTrue(calendarPort.isWorkingDay(campusId, holiday), "校区定义必须压掉国家 HOLIDAY")
+                assertEquals(
+                    DayType.CAMPUS_WORKDAY,
+                    calendarPort.monthView(campusId, YearMonth.of(year, 5))
+                        .single { it.date == holiday }.type,
+                )
+
+                // yearOverrides 只返回显式校区定义行（不含国家/自然推断）
+                val overrides = calendarPort.yearOverrides(campusId, year)
+                assertEquals(listOf(holiday, second), overrides.map { it.date })
+                assertEquals(listOf(DayType.CAMPUS_WORKDAY), overrides.map { it.type }.distinct())
+
+                // 删除某日定义：回落到国家已发布结论，且重复删除无副作用
+                val delPreview = campusCalendarChanges.preview(
+                    principal, campusId,
+                    CampusCalendarPreviewCommand(
+                        CampusCalendarAction.DELETE,
+                        CampusCalendarSelection(dates = listOf(holiday)),
+                        null, false, null,
+                    ),
+                )
+                val delReceipt = campusCalendarChanges.confirm(
+                    principal, campusId,
+                    CampusCalendarConfirmation(checkNotNull(delPreview.previewToken), false, delPreview.historyConfirmationRequired, null),
+                )
+                assertEquals(1, delReceipt.changedCount)
+                assertFalse(calendarPort.isWorkingDay(campusId, holiday), "删除后应回落到国家 HOLIDAY")
+
+                val repeatPreview = campusCalendarChanges.preview(
+                    principal, campusId,
+                    CampusCalendarPreviewCommand(
+                        CampusCalendarAction.DELETE,
+                        CampusCalendarSelection(dates = listOf(holiday)),
+                        null, false, null,
+                    ),
+                )
+                assertTrue(repeatPreview.changes.isEmpty(), "重复删除不应产生变更")
+
+                // monthView / workingDays / maxWorkingDate 三个方法的相互一致性
+                val month = YearMonth.of(year, 5)
+                val view = calendarPort.monthView(campusId, month)
+                assertEquals(31, view.size)
+                assertEquals(
+                    view.filter { it.type.isAttendanceDay() }.map { it.date },
+                    calendarPort.workingDays(campusId, month),
+                )
+                assertEquals(calendarPort.workingDays(campusId, month).last(), calendarPort.maxWorkingDate(campusId, month))
+
+                val types = outboxEventTypes(tenantA)
+                assertTrue(OrgStructureEventTypeRegistrar.NAME_CAMPUS_EFFECTIVE_CALENDAR_CHANGED in types, "有效变更事件：$types")
             }
-            assertEquals(listOf(LocalDate.of(2026, 5, 2)), conflict.conflicts)
-
-            // yearOverrides 只返回覆盖行本身（不含全局模板行，也不做合成）
-            val overrides = calendarPort.yearOverrides(campusId, year)
-            assertEquals(
-                listOf(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 2)),
-                overrides.map { it.date },
-            )
-            assertEquals(listOf(DayType.CAMPUS_WORKDAY), overrides.map { it.type }.distinct())
-
-            // 撤销某日覆盖：幂等，且撤销后回落到全局模板的结论
-            val restored = calendarCommands.handle(RestoreCalendarDayCmd(campusId, LocalDate.of(2026, 5, 1)))
-            assertEquals(1, restored.recordedEvents)
-            assertFalse(calendarPort.isWorkingDay(campusId, LocalDate.of(2026, 5, 1)), "撤销后应回落到全局 HOLIDAY")
-
-            val again = calendarCommands.handle(RestoreCalendarDayCmd(campusId, LocalDate.of(2026, 5, 1)))
-            assertEquals(0, again.recordedEvents, "重复撤销必须无副作用")
-
-            // monthView / workingDays / maxWorkingDate 三个方法的相互一致性
-            val month = YearMonth.of(2026, 5)
-            val view = calendarPort.monthView(campusId, month)
-            assertEquals(31, view.size)
-            assertEquals(
-                view.filter { it.type.isAttendanceDay() }.map { it.date },
-                calendarPort.workingDays(campusId, month),
-            )
-            assertEquals(calendarPort.workingDays(campusId, month).last(), calendarPort.maxWorkingDate(campusId, month))
-
-            // E8 / E9 落库
-            val types = outboxEventTypes(tenantA)
-            assertTrue(OrgStructureEventTypeRegistrar.NAME_CALENDAR_DAY_OVERRIDDEN in types, "E8：$types")
-            assertTrue(OrgStructureEventTypeRegistrar.NAME_CALENDAR_DAY_RESTORED in types, "E9：$types")
+        } finally {
+            jdbc.update("delete from p_outbox_event where aggregate_id = ? and event_type = ?", year.toString(), OrgStructureEventTypeRegistrar.NAME_NATIONAL_CALENDAR_YEAR_PUBLISHED)
+            jdbc.update("delete from p_national_calendar_publication_preview where calendar_year_id = ?", year)
+            jdbc.update("delete from p_national_calendar_publication_audit where calendar_year_id = ?", year)
+            jdbc.update("delete from p_national_calendar_draft_audit where calendar_year_id = ?", year)
+            jdbc.update("delete from p_national_calendar_day where calendar_year_id = ?", year)
+            jdbc.update("delete from p_national_calendar_year where id = ?", year)
+            jdbc.update("delete from p_national_calendar_guard where id = ?", year)
         }
     }
 

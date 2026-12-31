@@ -38,8 +38,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
     "kmpc.tenant.sequence.max-code=9299399",
     "kmpc.outbox.dispatch.enabled=false",
     "kmpc.outbox.dispatch.base-backoff=0",
-    "kmp.calendar.v2.enabled=true",
-    "kmp.calendar.national-publication.enabled=true",
 ])
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -147,6 +145,7 @@ class DatabaseIsolationOnboardingIT {
         val tenantBusinessTables = tenantTables.filterNot { it == "flyway_schema_history" }
         assertTrue("p_employee_account_link" in platformBusinessTables && platformBusinessTables.all { it.startsWith("p_") }, platformTables.toString())
         assertTrue(setOf("t_employee", "t_org_node", "t_seq_counter", "t_outbox_event").all { it in tenantBusinessTables })
+        assertTrue("t_campus_calendar_day" in tenantBusinessTables, tenantTables.toString())
         assertTrue(tenantBusinessTables.all { it.startsWith("t_") && !it.endsWith("_$tenantId") }, tenantTables.toString())
         connect(url).use { connection ->
             connection.catalog = tenantDatabase
@@ -168,7 +167,7 @@ class DatabaseIsolationOnboardingIT {
     private fun assertNationalPublicationInvalidatesPreview(operator: TestAccount, tenantId: Long, campusId: Long) {
         val year = 9876
         val date = "$year-01-01"
-        val campusChanges = "/api/org/calendar/v2/campuses/$campusId/changes"
+        val campusChanges = "/api/org/calendar/campuses/$campusId/changes"
         val preview = request(
             "$campusChanges/preview", operator.token, tenantId,
             """{"action":"SET","selection":{"dates":["$date"]},"definition":{"type":"WINTER_BREAK"}}""",

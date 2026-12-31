@@ -434,7 +434,6 @@ object TestTables {
         "t_campus_calendar_audit",
         "t_org_node",
         "t_clazz",
-        "t_calendar",
         "t_academic_term",
         "t_clazz_command",
     )

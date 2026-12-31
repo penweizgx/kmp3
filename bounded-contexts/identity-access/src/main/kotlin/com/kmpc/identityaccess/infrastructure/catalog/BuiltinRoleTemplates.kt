@@ -61,7 +61,6 @@ object BuiltinRoleTemplates {
         "org:node:config-update",
         "org:campus:lifecycle",
         "org:calendar:read",
-        "org:calendar:import",
         "org:calendar:logs",
         "org:calendar:tenant-scope",
         "org:term:read",

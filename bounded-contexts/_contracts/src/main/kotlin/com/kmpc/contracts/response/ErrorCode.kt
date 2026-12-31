@@ -118,13 +118,7 @@ enum class ErrorCode(val code: Int, val httpStatus: Int, val msg: String) {
     /** 班级 v3 学期不存在。 */
     ACADEMIC_TERM_NOT_FOUND(20004, 400, "学期不存在"),
 
-    /**
-     * 日历覆盖冲突。
-     *
-     * 冲突的具体日期放 `data.conflicts`（见 [ApiResponse] 对 `data` 的说明）：
-     * **前端要提示的是"哪几天冲突了"，这件事由 `data` 承担，不需要靠状态码区分。**
-     */
-    CALENDAR_OVERRIDE_CONFLICT(20003, 400, "日历覆盖冲突：同一日期已有覆盖行"),
+    // 20003 `CALENDAR_OVERRIDE_CONFLICT` 已随旧版日历下线退役，按「只追加、不重排、不复用」规则永久留空。
 
     /**
      * **校区学段语境缺失**：建校区没给 `stage`，或对**非校区**节点传了 `stage`（T12 / T13）。
@@ -344,7 +338,7 @@ enum class ErrorCode(val code: Int, val httpStatus: Int, val msg: String) {
      * identity 与 staffing 给 400，同一个基座异常四种答法）。
      *
      * **它的定位是"兜底的通用守卫"**：能点名到具体业务原因的，请用专属错误码
-     * （`CALENDAR_OVERRIDE_CONFLICT` 20003、`ACCOUNT_ALREADY_LINKED` 30003…），
+     * （`OPTIMISTIC_LOCK_CONFLICT` 90009、`ACCOUNT_ALREADY_LINKED` 30003…），
      * 这样前端拿到的提示才是"哪件事不对"而不是"业务规则不满足"。
      */
     INVARIANT_VIOLATED(90008, 400, "业务规则不满足：请求内容或当前数据状态不合法"),

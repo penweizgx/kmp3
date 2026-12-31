@@ -23,12 +23,11 @@ import java.time.LocalDate
 import java.time.YearMonth
 import javax.sql.DataSource
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@SpringBootTest(properties = ["kmp.calendar.v2.enabled=true", "kmp.calendar.national-publication.enabled=true"])
+@SpringBootTest
 @AutoConfigureMockMvc
-class CampusCalendarV2HttpIT {
+class CampusCalendarHttpIT {
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var dataSource: DataSource
     @Autowired private lateinit var jdbc: JdbcTemplate
@@ -37,7 +36,7 @@ class CampusCalendarV2HttpIT {
 
     private lateinit var world: AttendanceHttpWorld
     private val reservedYears = mutableSetOf<Int>()
-    private val campusPath get() = "$ORG/v2/campuses/${world.campusId}"
+    private val campusPath get() = "$ORG/campuses/${world.campusId}"
 
     @BeforeEach
     fun provision() {
@@ -81,8 +80,8 @@ class CampusCalendarV2HttpIT {
             ))),
             world.operatorToken,
         ).expectStatus(200)
-        assertEquals("false", get("$ORG/v2/national/years/$year").jsonText("$.data.published"))
-        assertTrue(get("$ORG/v2/national/years/$year").jsonList("$.data.days").isEmpty())
+        assertEquals("false", get("$ORG/national/years/$year").jsonText("$.data.published"))
+        assertTrue(get("$ORG/national/years/$year").jsonList("$.data.days").isEmpty())
         assertEquals("WEEKEND", dayType(date))
         val filtered = post(
             "$campusPath/changes/preview",
@@ -105,8 +104,6 @@ class CampusCalendarV2HttpIT {
         assertEquals("NATIONAL_MAKEUP_WORKDAY", dayType(date))
         assertEquals("true", get("$campusPath/days/$date").jsonText("$.data.fact.isWeekend"))
         assertEquals(DayType.ADJUSTED_WORKDAY, attendanceType(date))
-        val legacy = "$ORG/campuses/${world.campusId}"
-        assertTrue(get("$legacy/months/$year-01/attendance-days").jsonList("$.data.days").contains(date))
         assertEquals(
             "PREVIEW_STALE",
             confirm(filtered.jsonText("$.data.previewToken"), 400).jsonText("$.data.reason"),
@@ -116,23 +113,19 @@ class CampusCalendarV2HttpIT {
         assertEquals(2, changed.jsonInt("$.data.changedCount"))
         assertEquals("WINTER_BREAK", dayType(date))
         assertEquals(DayType.CAMPUS_HOLIDAY, attendanceType(date))
-        assertFalse(get("$legacy/months/$year-01/attendance-days").jsonList("$.data.days").contains(date))
         assertEquals(2, get("$campusPath/days?from=$previous&to=$date&type=WINTER_BREAK").jsonInt("$.data.summary.byType.WINTER_BREAK"))
         val batch = changed.jsonText("$.data.batchId")
         assertEquals(2, get("$campusPath/logs?batchId=$batch").jsonList("$.data.items").size)
-        val oldWrite = post("$legacy/overrides", json("fromDate" to date, "toDate" to date, "type" to "CAMPUS_WORKDAY"))
-            .expectStatus(400)
-        assertEquals("LEGACY_CALENDAR_WRITE_DISABLED", oldWrite.jsonText("$.data.reason"))
 
         confirm(preview("DELETE", listOf(date)).jsonText("$.data.previewToken"))
         assertEquals("NATIONAL_MAKEUP_WORKDAY", dayType(date))
         assertEquals(DayType.ADJUSTED_WORKDAY, attendanceType(date))
 
-        val originalPublication = get("$ORG/v2/national/years/$year")
+        val originalPublication = get("$ORG/national/years/$year")
         world.postJson(
             "$platformYear/draft", json("expectedRevision" to "2", "days" to emptyList<Any>()), world.operatorToken,
         ).expectStatus(200)
-        val unchanged = get("$ORG/v2/national/years/$year")
+        val unchanged = get("$ORG/national/years/$year")
         assertEquals(originalPublication.jsonText("$.data.publishedAt"), unchanged.jsonText("$.data.publishedAt"))
         assertEquals(originalPublication.jsonList("$.data.days"), unchanged.jsonList("$.data.days"))
         assertEquals("NATIONAL_MAKEUP_WORKDAY", dayType(date))
@@ -146,7 +139,7 @@ class CampusCalendarV2HttpIT {
             world.operatorToken,
         ).expectStatus(200)
         assertEquals("4", revised.jsonText("$.data.revision"))
-        val after = get("$ORG/v2/national/years/$year")
+        val after = get("$ORG/national/years/$year")
         assertEquals("true", after.jsonText("$.data.published"))
         assertTrue(after.jsonList("$.data.days").isEmpty())
         assertEquals("WEEKEND", dayType(date))

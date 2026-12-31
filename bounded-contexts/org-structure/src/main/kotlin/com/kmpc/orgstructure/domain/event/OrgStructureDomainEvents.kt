@@ -1,12 +1,10 @@
 package com.kmpc.orgstructure.domain.event
 
-import com.kmpc.contracts.vo.DayType
 import com.kmpc.contracts.vo.OrgNodeType
 import com.kmpc.contracts.vo.SchoolStage
 import com.kmpc.orgstructure.domain.orgnode.CampusConfigValue
 import com.kmpc.platform.domain.DomainEvent
 import java.time.Instant
-import java.time.LocalDate
 import java.util.UUID
 
 /*
@@ -118,34 +116,3 @@ data class OrgNodeRenamedEvt(
     override val aggregateId: String = nodeId.toString(),
     override val occurredAt: Instant = Instant.now(),
 ) : DomainEvent
-
-/**
- * E7 `GlobalCalendarImportedEvt` —— 全局节假日模板按年整体替换（R6，仅平台运营执行）。
- *
- * `calendarId` 取 `"<tenantId>-<year>"`（见 [com.kmpc.orgstructure.domain.calendar.Calendar]）：
- * 全局模板没有 `campusId` 维度，身份就是"哪一年"。
- */
-data class GlobalCalendarImportedEvt(
-    val calendarId: Long,
-    val tenantId: Long,
-    val year: Int,
-    val days: List<GlobalCalendarDay>,
-    val importedAt: Instant,
-    override val eventId: UUID = UUID.randomUUID(),
-    override val aggregateId: String = calendarId.toString(),
-    override val occurredAt: Instant = Instant.now(),
-) : DomainEvent
-
-/**
- * 全局模板行的事件快照。
- *
- * 不复用 `_contracts` 的 `CalendarDay`：那个类型是**跨边界读模型**快照（含派生后的
- * 合成结果语义），而这里是"模板里写了哪几行"的写入事实。两者一旦合并，
- * 下游就无法区分"某天被显式标为 HOLIDAY"与"某天因无行而被推断"。
- * 类型取值限定 `HOLIDAY` / `ADJUSTED_WORKDAY`（R6）。
- */
-data class GlobalCalendarDay(
-    val date: LocalDate,
-    val type: DayType,
-    val remark: String? = null,
-)

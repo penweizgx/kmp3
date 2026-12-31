@@ -1,7 +1,5 @@
 package com.kmpc.orgstructure.infrastructure.persistence
 
-import com.kmpc.contracts.vo.CalendarDay
-import com.kmpc.contracts.vo.CalendarScope
 import com.kmpc.contracts.vo.OrgNodeType
 import com.kmpc.contracts.vo.SchoolStage
 import com.kmpc.orgstructure.domain.orgnode.CampusBriefView
@@ -16,17 +14,11 @@ import com.kmpc.orgstructure.domain.orgnode.NotACampusException
 import com.kmpc.orgstructure.domain.orgnode.OrgNode
 import com.kmpc.orgstructure.domain.orgnode.OrgNodeBriefView
 import com.kmpc.orgstructure.domain.orgnode.OrgNodeListReader
-import com.kmpc.orgstructure.domain.calendar.Calendar
-import com.kmpc.orgstructure.domain.port.CalendarDayStore
 import com.kmpc.orgstructure.domain.port.OrgNodeReader
 import com.kmpc.orgstructure.domain.port.OrgNodeRepository
 import com.kmpc.orgstructure.domain.port.OrgNodeSnapshot
-import com.kmpc.platform.domain.id.IdGenerator
 import jakarta.persistence.EntityManager
 import java.time.Clock
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneOffset
 
 /*
  * 仓储 / 读端口适配器（JPA 实现）。
@@ -401,141 +393,4 @@ open class JdbcCampusClazzExistencePort(
         const val COUNT_ANY_CLAZZ_SQL =
             "select count(*) from t_clazz where campus_id = ? and opt_deleted = 0"
     }
-}
-
-/** 日历行存储（读 + 三种明确写入）。 */
-open class JpaCalendarDayStore(
-    private val entityManager: EntityManager,
-    private val clock: Clock,
-    private val idGenerator: IdGenerator,
-) : CalendarDayStore {
-
-    override fun findGlobalYear(year: Int): List<CalendarDay> =
-        entityManager.createQuery(
-            "select e from CalendarRowEntity e " +
-                "where e.scope = :scope and e.year = :year order by e.date asc",
-            CalendarRowEntity::class.java,
-        )
-            .setParameter("scope", CalendarScope.GLOBAL)
-            .setParameter("year", year)
-            .resultList
-            .map { it.toContract() }
-
-    override fun findCampusYear(campusId: Long, year: Int): List<CalendarDay> =
-        entityManager.createQuery(
-            "select e from CalendarRowEntity e " +
-                "where e.scope = :scope and e.campusId = :campusId and e.year = :year order by e.date asc",
-            CalendarRowEntity::class.java,
-        )
-            .setParameter("scope", CalendarScope.CAMPUS)
-            .setParameter("campusId", campusId)
-            .setParameter("year", year)
-            .resultList
-            .map { it.toContract() }
-
-    override fun findCampusRange(campusId: Long, from: LocalDate, to: LocalDate): List<CalendarDay> =
-        entityManager.createQuery(
-            "select e from CalendarRowEntity e " +
-                "where e.scope = :scope and e.campusId = :campusId " +
-                "  and e.date between :from and :to order by e.date asc",
-            CalendarRowEntity::class.java,
-        )
-            .setParameter("scope", CalendarScope.CAMPUS)
-            .setParameter("campusId", campusId)
-            .setParameter("from", from)
-            .setParameter("to", to)
-            .resultList
-            .map { it.toContract() }
-
-    override fun overriddenDates(campusId: Long, year: Int): Set<LocalDate> =
-        findCampusYear(campusId, year).map { it.date }.toSet()
-
-    /**
-     * 按年整体替换全局模板行（R6）。
-     *
-     * ## 为什么这里**不能**用 JPQL 批量删除（Phase 0.7.3 实测踩到的平台缺口）
-     *
-     * 直觉写法是 `createQuery("delete from CalendarRowEntity e where ...").executeUpdate()`，
-     * 但 Hibernate 为**带别名的 JPQL 批量删除**生成的 SQL 是 MySQL 的多表删除形式：
-     * `delete cre1_0 from t_calendar cre1_0 where ...`，而 `DruidTenantSqlRewriter` 对这种形态
-     * **不改写表名**（AST 里前导的 `cre1_0` 与 `from t_calendar` 分属不同节点，visitor 只看 `t_` 前缀的
-     * `SQLExprTableSource`，实测该 SQL 原样返回）。后果不是报错，而是：
-     * **删除打在模版表 `t_calendar` 上（0 行），租户行原封不动** —— 于是紧接着的插入撞 UK，
-     * 报 `Duplicate entry 'GLOBAL--<date>'`；更安静的变体是"该删的没删、该没的还在"。
-     *
-     * 因此本方法改用**逐行 `remove()`**：它生成 `delete from t_calendar where calendar_row_id=?`
-     * （单表、无别名），这种形态的改写在同一次实测里是正确的。
-     * 代价是大批量删除多几条语句——全局模板一年最多 366 行，可忽略。
-     *
-     * 该缺口已登记进报告，需要平台侧修 `DruidTenantSqlRewriter`（补多表删除形态 +
-     * "SQL 里还有未改写的 `t_` 表名就快速失败"的兜底），否则任何上下文踩到都会是静默不生效。
-     */
-    override fun replaceGlobalYear(year: Int, rows: List<CalendarDay>) {
-        // 删除与插入必须同事务（调用方 `@Transactional`）：中间态"这一年没有模板"会被
-        // 并发的一次 `CalendarQueryPort` 调用读成"全年按自然周末推断"，给 attendance 错误的点名骨架。
-        val existing = entityManager.createQuery(
-            "select e from CalendarRowEntity e where e.scope = :scope and e.year = :year",
-            CalendarRowEntity::class.java,
-        )
-            .setParameter("scope", CalendarScope.GLOBAL)
-            .setParameter("year", year)
-            .resultList
-        existing.forEach { entityManager.remove(it) }
-
-        // 必须**立即**把删除刷下去，再插入新行。
-        //
-        // 原因：Hibernate 的 ActionQueue 执行顺序是"先插入、后删除"，因此新行会撞上尚未被
-        // 删掉的旧行（UK `(scope, campus_id, calendar_date)`），报
-        // `Duplicate entry 'GLOBAL--2026-05-01' for key uk_calendar_scope_campus_date`
-        // ——一条看起来像"数据重复"、实际是"两条语句顺序错了"的报错。先 flush 把删除落下去即可。
-        entityManager.flush()
-
-        val now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC))
-        rows.forEach { persistRow(CalendarScope.GLOBAL, Calendar.GLOBAL_CAMPUS_ID, year, it, now) }
-    }
-
-    override fun insertOverrides(scope: CalendarScope, campusId: Long?, rows: List<CalendarDay>) {
-        require(scope == CalendarScope.CAMPUS) {
-            "逐日覆盖只对校区日历有效：全局模板走 replaceGlobalYear（R6 按年替换）"
-        }
-        val owner = requireNotNull(campusId) { "校区覆盖必须给出 campusId" }
-        val now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC))
-        rows.forEach { persistRow(scope, owner, it.date.year, it, now) }
-    }
-
-    override fun deleteOverride(campusId: Long, date: LocalDate) {
-        val loaded = entityManager.createQuery(
-            "select e from CalendarRowEntity e " +
-                "where e.scope = :scope and e.campusId = :campusId and e.date = :date",
-            CalendarRowEntity::class.java,
-        )
-            .setParameter("scope", CalendarScope.CAMPUS)
-            .setParameter("campusId", campusId)
-            .setParameter("date", date)
-            .resultList
-        loaded.forEach { entityManager.remove(it) }
-    }
-
-    private fun persistRow(
-        scope: CalendarScope,
-        campusId: Long,
-        year: Int,
-        day: CalendarDay,
-        now: LocalDateTime,
-    ) {
-        val entity = CalendarRowEntity()
-        entity.create(
-            rowId = idGenerator.nextId(),
-            scope = scope,
-            campusId = campusId,
-            year = year,
-            date = day.date,
-            dayType = day.type,
-            remark = day.remark,
-        )
-        entityManager.persist(entity)
-    }
-
-    private fun CalendarRowEntity.toContract(): CalendarDay =
-        CalendarDay(date = date, type = dayType, remark = remark)
 }

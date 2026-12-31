@@ -15,9 +15,9 @@ import com.kmpc.orgstructure.application.command.CampusCalendarChangeService
 import com.kmpc.orgstructure.application.query.CampusCalendarAccess
 import com.kmpc.orgstructure.application.query.CampusCalendarFacts
 import com.kmpc.orgstructure.application.query.CampusCalendarQueryService
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarOrganization
-import com.kmpc.orgstructure.domain.calendar.v2.CampusCalendarStore
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicReader
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarOrganization
+import com.kmpc.orgstructure.domain.calendar.CampusCalendarStore
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicReader
 import com.kmpc.orgstructure.domain.port.CalendarMutationLock
 import com.kmpc.orgstructure.infrastructure.persistence.CalendarSourceGuard
 import com.kmpc.orgstructure.infrastructure.persistence.JpaCampusCalendarOrganization
@@ -34,7 +34,6 @@ import com.kmpc.contracts.port.StructureQueryPort
 import com.kmpc.contracts.port.TenantCampusCountPort
 import com.kmpc.orgstructure.application.clazz.ClazzCommandHandler
 import com.kmpc.orgstructure.application.clazz.ClazzReadPort
-import com.kmpc.orgstructure.application.command.CalendarCommandHandler
 import com.kmpc.orgstructure.application.command.NationalCalendarPublicationService
 import com.kmpc.orgstructure.application.command.NationalCalendarYearService
 import com.kmpc.orgstructure.application.command.OrgNodeCommandHandler
@@ -45,8 +44,8 @@ import com.kmpc.orgstructure.application.query.CampusConfigQueryService
 import com.kmpc.orgstructure.application.query.CampusQueryService
 import com.kmpc.orgstructure.application.query.OrgNodeQueryService
 import com.kmpc.orgstructure.application.query.StructureQueryService
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearPort
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicationPort
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearPort
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicationPort
 import com.kmpc.orgstructure.domain.clazz.CampusQueryPort
 import com.kmpc.orgstructure.domain.clazz.ClazzIdGenerator
 import com.kmpc.orgstructure.domain.clazz.ClazzRepository
@@ -60,7 +59,6 @@ import com.kmpc.orgstructure.application.clazz.ClazzCommandIdempotencyStore
 import com.kmpc.orgstructure.application.clazz.AcademicTermQueryPort
 import com.kmpc.orgstructure.infrastructure.persistence.JpaAcademicTermQueryService
 import com.kmpc.orgstructure.domain.port.BusinessClock
-import com.kmpc.orgstructure.domain.port.CalendarDayStore
 import com.kmpc.orgstructure.domain.orgnode.CampusClazzExistencePort
 import com.kmpc.orgstructure.domain.orgnode.CampusConfigReader
 import com.kmpc.orgstructure.domain.orgnode.CampusListReader
@@ -76,7 +74,6 @@ import com.kmpc.orgstructure.infrastructure.ohs.OhsCalendarQueryAdapter
 import com.kmpc.orgstructure.infrastructure.ohs.OhsClazzQueryAdapter
 import com.kmpc.orgstructure.infrastructure.ohs.OhsStructureQueryAdapter
 import com.kmpc.orgstructure.infrastructure.resource.OrgResourceCatalog
-import com.kmpc.orgstructure.infrastructure.persistence.JpaCalendarDayStore
 import com.kmpc.orgstructure.infrastructure.persistence.JdbcCampusClazzExistencePort
 import com.kmpc.orgstructure.infrastructure.persistence.JpaCampusConfigReader
 import com.kmpc.orgstructure.infrastructure.persistence.JpaCampusListReader
@@ -255,7 +252,7 @@ class OrgStructureAutoConfiguration {
         codec: OutboxEventCodec,
         ids: IdGenerator,
         clock: Clock,
-        @Value("\${kmp.calendar.v2.preview-ttl:PT10M}") previewTtl: Duration,
+        @Value("\${kmp.calendar.preview-ttl:PT10M}") previewTtl: Duration,
     ): CampusCalendarChangeService {
         val localProjection = projection.ifAvailable
         val transactions = TransactionTemplate(transactionManager).apply {
@@ -273,10 +270,9 @@ class OrgStructureAutoConfiguration {
         facts: CampusCalendarFacts,
         @Qualifier("nationalCalendarPublicReader") national: NationalCalendarPublicReader,
         projection: ObjectProvider<TenantNationalCalendarProjection>,
-        @Value("\${kmp.calendar.v2.enabled:false}") v2Enabled: Boolean,
     ): CalendarSourceGuard {
         val localProjection = projection.ifAvailable
-        return CalendarSourceGuard(entityManager, facts.takeIf { v2Enabled }, localProjection ?: national, localProjection)
+        return CalendarSourceGuard(entityManager, facts, localProjection ?: national, localProjection)
     }
 
     @Bean
@@ -397,14 +393,6 @@ class OrgStructureAutoConfiguration {
         JdbcCampusClazzExistencePort(entityManager)
 
     @Bean
-    @ConditionalOnMissingBean(CalendarDayStore::class)
-    fun calendarDayStore(
-        @Qualifier("tenantEntityManager") entityManager: EntityManager,
-        idGenerator: IdGenerator,
-        clock: Clock,
-    ): CalendarDayStore = JpaCalendarDayStore(entityManager, clock, idGenerator)
-
-    @Bean
     @ConditionalOnMissingBean(AcademicTermRepository::class)
     fun academicTermRepository(@Qualifier("tenantEntityManager") entityManager: EntityManager): AcademicTermRepository =
         JpaAcademicTermRepository(entityManager)
@@ -448,10 +436,8 @@ class OrgStructureAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     fun calendarQueryService(
-        store: CalendarDayStore,
         facts: CampusCalendarFacts,
-        @Value("\${kmp.calendar.v2.enabled:false}") v2Enabled: Boolean,
-    ): CalendarQueryService = CalendarQueryService(store, facts.takeIf { v2Enabled })
+    ): CalendarQueryService = CalendarQueryService(facts)
 
     /** 校区查询服务（T5）：前端校区下拉与年级域的唯一数据源。 */
     @Bean
@@ -586,18 +572,6 @@ class OrgStructureAutoConfiguration {
         outbox: OutboxRecorder,
         idempotency: ClazzCommandIdempotencyStore,
     ): ClazzCommandHandler = ClazzCommandHandler(clazzes, terms, rules, campuses, ids, outbox, idempotency)
-
-    @Bean
-    @ConditionalOnMissingBean
-    fun calendarCommandHandler(
-        store: CalendarDayStore,
-        orgNodes: OrgNodeReader,
-        tenantIds: TenantIdProvider,
-        clock: Clock,
-        outbox: OutboxRecorder,
-        sourceLock: CalendarMutationLock,
-        @Value("\${kmp.calendar.v2.enabled:false}") v2Enabled: Boolean,
-    ): CalendarCommandHandler = CalendarCommandHandler(store, orgNodes, tenantIds, clock, outbox, sourceLock, v2Enabled)
 
     /**
      * 总部初始化（订阅路径的应用服务）。

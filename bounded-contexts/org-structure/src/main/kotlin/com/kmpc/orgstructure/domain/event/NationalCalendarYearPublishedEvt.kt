@@ -1,6 +1,6 @@
 package com.kmpc.orgstructure.domain.event
 
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarDraftRow
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarDraftRow
 import com.kmpc.platform.domain.PlatformEvent
 import java.time.Instant
 import java.util.UUID

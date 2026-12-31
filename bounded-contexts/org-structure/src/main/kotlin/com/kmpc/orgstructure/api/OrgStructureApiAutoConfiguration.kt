@@ -1,9 +1,7 @@
 package com.kmpc.orgstructure.api
 
-import com.kmpc.orgstructure.application.command.CalendarCommandHandler
 import com.kmpc.orgstructure.application.command.CampusCalendarChangeService
 import com.kmpc.orgstructure.application.query.CampusCalendarQueryService
-import org.springframework.beans.factory.annotation.Value
 import com.kmpc.orgstructure.application.clazz.ClazzCommandHandler
 import com.kmpc.orgstructure.application.clazz.ClazzReadPort
 import com.kmpc.orgstructure.application.clazz.AcademicTermCommandHandler
@@ -11,7 +9,6 @@ import com.kmpc.orgstructure.application.clazz.AcademicTermQueryPort
 import com.kmpc.orgstructure.application.command.NationalCalendarYearService
 import com.kmpc.orgstructure.application.command.NationalCalendarPublicationService
 import com.kmpc.orgstructure.application.command.OrgNodeCommandHandler
-import com.kmpc.orgstructure.application.query.CalendarQueryService
 import com.kmpc.orgstructure.application.query.NationalCalendarAuditService
 import com.kmpc.orgstructure.application.query.CampusConfigQueryService
 import com.kmpc.orgstructure.application.query.CampusQueryService
@@ -105,22 +102,13 @@ class OrgStructureApiAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun calendarController(
-        commands: CalendarCommandHandler,
-        queries: CalendarQueryService,
-        scopedQueries: CampusCalendarQueryService,
-        @Value("\${kmp.calendar.v2.enabled:false}") v2Enabled: Boolean,
-    ): CalendarController = CalendarController(commands, queries, scopedQueries.takeIf { v2Enabled })
-
-    @Bean
-    @ConditionalOnProperty(prefix = "kmp.calendar.v2", name = ["enabled"], havingValue = "true")
     fun campusCalendarController(
         queries: CampusCalendarQueryService,
         commands: CampusCalendarChangeService,
     ): CampusCalendarController = CampusCalendarController(queries, commands)
 
     @Bean
-    @ConditionalOnProperty(prefix = "kmp.calendar.v2", name = ["enabled"], havingValue = "true")
+    @ConditionalOnMissingBean
     fun campusCalendarLifecycleController(commands: CampusCalendarChangeService): CampusCalendarLifecycleController =
         CampusCalendarLifecycleController(commands)
 
@@ -135,11 +123,6 @@ class OrgStructureApiAutoConfiguration {
         NationalCalendarAuditController(audit)
 
     @Bean
-    @ConditionalOnProperty(
-        prefix = "kmp.calendar.national-publication",
-        name = ["enabled"],
-        havingValue = "true",
-    )
     @ConditionalOnMissingBean
     fun nationalCalendarPublicationController(
         publications: NationalCalendarPublicationService,

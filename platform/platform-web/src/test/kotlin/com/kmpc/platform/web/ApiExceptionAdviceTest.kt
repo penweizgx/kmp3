@@ -65,8 +65,8 @@ class ApiExceptionAdviceTest {
         mockMvc.get("/probe/biz-with-data") {}.andExpect {
             // 业务"冲突"同样是 400：要提示什么由 code/data 决定，不靠状态码区分
             status { isBadRequest() }
-            jsonPath("$.code") { value(ErrorCode.CALENDAR_OVERRIDE_CONFLICT.code) }
-            jsonPath("$.data.conflicts[0]") { value("2026-10-01") }
+            jsonPath("$.code") { value(ErrorCode.OPTIMISTIC_LOCK_CONFLICT.code) }
+            jsonPath("$.data.reason") { value("PREVIEW_STALE") }
         }
     }
 
@@ -396,8 +396,8 @@ class AdviceProbeController {
 
     @GetMapping("/biz-with-data")
     fun bizWithData(): Nothing = throw BizException(
-        ErrorCode.CALENDAR_OVERRIDE_CONFLICT,
-        data = mapOf("conflicts" to listOf("2026-10-01")),
+        ErrorCode.OPTIMISTIC_LOCK_CONFLICT,
+        data = mapOf("reason" to "PREVIEW_STALE"),
     )
 
     @GetMapping("/invariant")

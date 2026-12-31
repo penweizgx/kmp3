@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-@SpringBootTest(properties = ["kmp.calendar.national-publication.enabled=true"])
+@SpringBootTest
 @AutoConfigureMockMvc
 class NationalCalendarPublicationHttpIT {
     @Autowired private lateinit var mockMvc: MockMvc

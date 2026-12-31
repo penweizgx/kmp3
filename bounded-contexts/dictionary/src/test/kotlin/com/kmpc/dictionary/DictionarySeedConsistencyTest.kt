@@ -16,8 +16,8 @@ import com.kmpc.enrollment.domain.admission.AdmissionOrigin
 import com.kmpc.enrollment.domain.admission.AdmissionStage
 import com.kmpc.enrollment.domain.membership.MembershipType
 import com.kmpc.enrollment.domain.student.StudentStatus
-import com.kmpc.orgstructure.domain.calendar.v2.CalendarDateType
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarYearState
+import com.kmpc.orgstructure.domain.calendar.CalendarDateType
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarYearState
 import com.kmpc.orgstructure.domain.clazz.AcademicTermTimeStatus
 import com.kmpc.orgstructure.domain.clazz.AcademicTermType
 import com.kmpc.orgstructure.domain.clazz.ClazzTimeStatus

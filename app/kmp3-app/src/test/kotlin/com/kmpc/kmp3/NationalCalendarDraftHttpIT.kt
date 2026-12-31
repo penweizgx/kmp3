@@ -91,8 +91,9 @@ class NationalCalendarDraftHttpIT {
 
         assertEquals("DRAFT", world.postJson("$url/draft", body, token).expectStatus(200).jsonText("$.data.state"))
         assertEquals("新年", world.getJson(url, token).expectStatus(200).jsonText("$.data.days[0].holidayName"))
-        val oldRead = world.getJson("/api/org/calendar/global/$year", token, asTenant = tenant).expectStatus(200)
-        assertTrue(oldRead.jsonList("$.data").isEmpty())
+        val tenantRead = world.getJson("/api/org/calendar/national/years/$year", token, asTenant = tenant).expectStatus(200)
+        assertEquals("false", tenantRead.jsonText("$.data.published"))
+        assertTrue(tenantRead.jsonList("$.data.days").isEmpty())
     }
 
     @Test
@@ -210,18 +211,18 @@ class NationalCalendarDraftHttpIT {
     }
 
     @Test
-    fun `发布HTTP入口默认未注册`() {
+    fun `发布HTTP入口默认启用且非平台账号返回403`() {
         val preview = world.postJson(
             "$PATH/9898/publication/preview",
             """{"expectedRevision":"1"}""",
             token,
         )
-        preview.expectStatus(404)
+        preview.expectStatus(403)
         world.postJson(
             "$PATH/9898/publication/confirm",
             """{"previewToken":"opaque","publishConfirmed":true}""",
             token,
-        ).expectStatus(404)
+        ).expectStatus(403)
     }
 
     private fun reserve(year: Int): Int {

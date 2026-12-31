@@ -2,11 +2,9 @@ package com.kmpc.orgstructure.infrastructure.persistence
 
 import com.kmpc.contracts.port.AttendanceCalendarWritePort
 import com.kmpc.contracts.vo.CalendarDay
-import com.kmpc.contracts.vo.CalendarScope
 import com.kmpc.orgstructure.application.query.CampusCalendarFacts
-import com.kmpc.orgstructure.domain.calendar.composeMonthView
-import com.kmpc.orgstructure.domain.calendar.v2.NationalCalendarPublicReader
-import com.kmpc.orgstructure.domain.calendar.v2.toLegacyDay
+import com.kmpc.orgstructure.domain.calendar.NationalCalendarPublicReader
+import com.kmpc.orgstructure.domain.calendar.toLegacyDay
 import com.kmpc.orgstructure.domain.port.CalendarMutationLock
 import com.kmpc.platform.persistence.tenant.TenantContext
 import com.kmpc.platform.persistence.tenant.TenantTable
@@ -31,17 +29,17 @@ class CalendarSourceGuardEntity {
 @Repository
 class CalendarSourceGuard(
     private val entityManager: EntityManager,
-    private val v2: CampusCalendarFacts? = null,
-    private val national: NationalCalendarPublicReader? = null,
+    private val facts: CampusCalendarFacts,
+    private val national: NationalCalendarPublicReader,
     private val projection: TenantNationalCalendarProjection? = null,
 ) : CalendarMutationLock, AttendanceCalendarWritePort {
     override fun prepareYears(years: Collection<Int>) {
-        if (v2 != null) projection?.prepareYears(years)
+        projection?.prepareYears(years)
     }
 
     override fun lockYear(year: Int) = lock(year, LockModeType.PESSIMISTIC_WRITE)
     override fun lockYears(years: Collection<Int>) {
-        if (v2 != null) checkNotNull(national).lockSharedYears(years)
+        national.lockSharedYears(years)
         years.distinct().sorted().forEach { lock(it, LockModeType.PESSIMISTIC_READ) }
     }
 
@@ -60,19 +58,8 @@ class CalendarSourceGuard(
 
     override fun currentMonth(campusId: Long, month: YearMonth): List<CalendarDay> {
         check(TransactionSynchronizationManager.isActualTransactionActive())
-        if (v2 != null) {
-            val dates = (1..month.lengthOfMonth()).map(month::atDay)
-            val snapshot = v2.snapshot(campusId, dates, current = true)
-            return dates.map { snapshot.fact(it).toLegacyDay() }
-        }
-        val rows = entityManager.createQuery(
-            "select c from CalendarRowEntity c where c.year = :year and (c.scope = :global or c.campusId = :campus)",
-            CalendarRowEntity::class.java,
-        ).setParameter("year", month.year).setParameter("global", CalendarScope.GLOBAL)
-            .setParameter("campus", campusId).setLockMode(LockModeType.PESSIMISTIC_READ).resultList
-        rows.forEach { entityManager.refresh(it, LockModeType.PESSIMISTIC_READ) }
-        val global = rows.filter { it.scope == CalendarScope.GLOBAL }.map { CalendarDay(it.date, it.dayType, it.remark) }
-        val overrides = rows.filter { it.scope == CalendarScope.CAMPUS }.map { CalendarDay(it.date, it.dayType, it.remark) }
-        return composeMonthView(month, overrides, global)
+        val dates = (1..month.lengthOfMonth()).map(month::atDay)
+        val snapshot = facts.snapshot(campusId, dates, current = true)
+        return dates.map { snapshot.fact(it).toLegacyDay() }
     }
 }

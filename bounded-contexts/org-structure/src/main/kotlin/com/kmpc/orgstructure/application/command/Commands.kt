@@ -1,14 +1,11 @@
 package com.kmpc.orgstructure.application.command
 
-import com.kmpc.contracts.vo.CalendarDay
-import com.kmpc.contracts.vo.DayType
 import com.kmpc.orgstructure.domain.orgnode.CampusConfigValue
-import java.time.LocalDate
 
 /*
  * org-structure 的命令与结果视图（C1~C7）。
  *
- * 命令按 **用例** 组织（`OpenCampusCmd` / `RestoreCalendarDayCmd` …，与蓝图 domain-commands.md 一一对应），
+ * 命令按 **用例** 组织（`OpenCampusCmd` / `CreateDepartmentCmd` …，与蓝图 domain-commands.md 一一对应），
  * 用 data class 表达（命令是不可变输入），字段名与蓝图数据节保持一致。
  *
  * 为什么不做"命令总线 + sealed class 命令集"：那套形态在 Phase 1 的 billing 才需要
@@ -84,36 +81,6 @@ data class ModifyOrgNodeCmd(
     val address: String? = null,
 )
 
-// ── C6~C7：日历 ──────────────────────────────────────────────────────────────
-
-/** C6 `ImportGlobalCalendarCmd`：导入全局节假日模板（按年整体替换，平台运营执行）。 */
-data class ImportGlobalCalendarCmd(
-    val year: Int,
-    val days: List<ImportCalendarDay>,
-)
-
-/** 全局模板导入的一行（请求侧 DTO；类型白名单为 `HOLIDAY` / `ADJUSTED_WORKDAY`）。 */
-data class ImportCalendarDay(
-    val date: LocalDate,
-    val type: DayType,
-    val remark: String? = null,
-)
-
-/** C7 `OverrideCalendarDaysCmd`：校区日历覆盖一段日期（区间 ≤ 31 天，冲突整单拒绝）。 */
-data class OverrideCalendarDaysCmd(
-    val campusId: Long,
-    val fromDate: LocalDate,
-    val toDate: LocalDate,
-    val type: DayType,
-    val remark: String? = null,
-)
-
-/** C7 `RestoreCalendarDayCmd`：撤销某日的校区覆盖（幂等）。 */
-data class RestoreCalendarDayCmd(
-    val campusId: Long,
-    val date: LocalDate,
-)
-
 // ── 命令结果视图 ─────────────────────────────────────────────────────────────
 
 /**
@@ -124,33 +91,8 @@ data class RestoreCalendarDayCmd(
  * 事件只在**同一事务内**写进发件箱（AD-3），调用方要看事实就去看发件箱/投影。
  */
 data class CommandResult(
-    /** 受影响的聚合 id（节点 / 班级 / 日历实例）。 */
+    /** 受影响的聚合 id（节点 / 班级）。 */
     val aggregateId: String,
-    /** 本次记录的领域事件数（0 表示"无实际变化"，例如重复导入同一份模板）。 */
+    /** 本次记录的领域事件数（0 表示"无实际变化"）。 */
     val recordedEvents: Int,
 )
-
-/**
- * 日历覆盖的冲突清单（R5：整单拒绝）。
- *
- * 目前**没有任何生产代码引用它**：冲突以 `CalendarOverrideConflictException` 抛出，
- * 冲突日期经 `BizException.data.conflicts` 进响应体（`{code,data,msg}`）。
- * 保留类型只为不打断可能的外部引用；确认无人使用时可随下一次清理删除。
- */
-data class OverrideConflictView(
-    val conflicts: List<LocalDate>,
-)
-
-/** 日类型查询结果（OHS 之外的本地查询端点用）。 */
-data class DayTypeView(
-    val date: LocalDate,
-    val type: DayType,
-    val attendanceDay: Boolean,
-    val remark: String? = null,
-) {
-    companion object {
-        /** 由契约快照派生（`attendanceDay` 由 [DayType.isAttendanceDay] 判定，不在视图里重写规则）。 */
-        fun of(day: CalendarDay): DayTypeView =
-            DayTypeView(day.date, day.type, day.type.isAttendanceDay(), day.remark)
-    }
-}
