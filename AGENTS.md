@@ -10,6 +10,7 @@
 - Kotlin、4 空格；领域层禁止 Spring；新增模块必须接线 `platform/platform-architecture-test`。
 - 新增或修订领域模型使用 `ddd-modeling` skill；聚合、事件和读模型按业务不变量设计，复杂度或性能代价明显时记录取舍并沟通。
 - HTTP 只用 GET/POST：GET 只读，POST 写入；租户不在令牌内，租户请求使用 `X-Tenant-Id`，平台端点按 API 契约处理。
+- 对外错误、校验与安全拒绝消息统一走 `platform-web` 国际化（`i18n/messages.properties`、`messages_en.properties`、`messages_ko.properties` 及 `ApiMessageResolver`，新增语言与维护清单见 [docs/I18N.md](../docs/backend/I18N.md)）：新增或调整 `ErrorCode`、自定义 `BizException`、`requireInvariant`、`@Valid` 校验或安全过滤器提示时，必须同步维护三语资源包（带上下文参数时使用 `messageKey`/`messageArgs`）并通过 `ApiMessageResolverTest` 完整性守卫，禁止向非中文请求泄漏裸中文。
 - JPA 映射遵守 [ADR-0005](../docs/backend/adr/0005-kotlin-jpa-mapping.md)；可更新业务实体继承 `OptAuditedEntity`，主键规则及例外以该 ADR 为准。
 - 独立租户库按 [ADR-0009](../docs/backend/adr/0009-tenant-database-isolation.md) 接线。`@TenantTable` 声明实体归属，平台和租户使用独立本地事务，原生 SQL 只访问当前库。
 - 聚合状态与 Outbox 同事务落库；保留乐观锁与消费幂等约束。
