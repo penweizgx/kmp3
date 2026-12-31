@@ -51,10 +51,17 @@ data class AttendanceStudentSummary(
     val expectedDays: Int, val presentDays: Int, val leaveDays: Int, val pendingDays: Int,
     val unprocessedAbsenceDays: Int, val attendanceRatePercent: BigDecimal?,
 )
+data class AttendanceArchiveVersionView(
+    val archiveVersion: Long, val active: Boolean, val archivedBy: Long, val archivedByName: String?,
+    val archivedAt: Instant, val calendarDigest: String,
+)
 data class AttendanceStudentMonthView(
     val campusId: Long, val studentId: Long, val studentName: String?, val month: YearMonth, val today: LocalDate,
     val mode: String, val authorizedRanges: List<AttendanceAuthorizedRange>, val summary: AttendanceStudentSummary,
     val days: List<AttendanceStudentDayView>,
+    val lock: AttendanceMonthLock = AttendanceMonthLock(false, null),
+    val archiveVersion: Long? = null,
+    val archiveVersions: List<AttendanceArchiveVersionView> = emptyList(),
 )
 data class AttendanceFactView(val result: DayAttendanceResult, val remark: String?, val leaveRecordId: Long?, val leaveApplicationId: Long?) {
     companion object { fun from(fact: DayAttendanceFact?): AttendanceFactView? = fact?.let { AttendanceFactView(it.result, it.remark, it.leave?.recordId, it.leave?.applicationId) } }

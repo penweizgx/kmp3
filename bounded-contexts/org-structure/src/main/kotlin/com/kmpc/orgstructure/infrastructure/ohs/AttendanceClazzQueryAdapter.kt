@@ -26,4 +26,33 @@ open class AttendanceClazzQueryAdapter(
             check(result.map { it.clazzId }.toSet() == ids.toSet()) { "校区班级选项读取不完整" }
         }.sortedBy { it.clazzId }
     }
+
+    override fun campusName(campusId: Long): String? {
+        TenantContext.require()
+        return entityManager.createQuery(
+            "select n.name from OrgNodeEntity n where n.id = :id and n.type = :type",
+            String::class.java,
+        ).setParameter("id", campusId)
+            .setParameter("type", com.kmpc.contracts.vo.OrgNodeType.CAMPUS)
+            .resultList.singleOrNull()
+    }
+
+    override fun termNames(termIds: Collection<Long>): Map<Long, String> {
+        if (termIds.isEmpty()) return emptyMap()
+        TenantContext.require()
+        return entityManager.createQuery(
+            "select t.id, t.name from AcademicTermEntity t where t.id in :ids",
+            Array<Any>::class.java,
+        ).setParameter("ids", termIds.distinct())
+            .resultList.associate { (it[0] as Long) to (it[1] as String) }
+    }
+
+    override fun campusIdsInTenant(): List<Long> {
+        TenantContext.require()
+        return entityManager.createQuery(
+            "select n.id from OrgNodeEntity n where n.type = :type and n.campusActive = true order by n.id",
+            Long::class.javaObjectType,
+        ).setParameter("type", com.kmpc.contracts.vo.OrgNodeType.CAMPUS)
+            .resultList
+    }
 }

@@ -10,6 +10,7 @@ data class AttendanceStoredDay(
     val occurredAt: Instant?,
     val actorId: Long?,
     val actorName: String?,
+    val eventId: java.util.UUID? = null,
 )
 
 data class AttendanceMonthLock(val locked: Boolean, val archiveVersion: Long?)

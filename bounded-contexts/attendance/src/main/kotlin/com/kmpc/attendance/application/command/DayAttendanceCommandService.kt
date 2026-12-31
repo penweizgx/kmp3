@@ -71,7 +71,6 @@ class DayAttendanceCommandService(
             access.requireStudentObject(principal, campusId, request.studentId, permission, YearMonth.from(date))
             calendars.prepareYears(listOf(date.year))
             val receipt = transactions.independent {
-                access.requireStudentObject(principal, campusId, request.studentId, permission, YearMonth.from(date))
                 commits.replay(input)?.let { return@independent it }
                 calendars.lockYears(listOf(date.year))
                 if (!enrollment.lockStudent(request.studentId)) fail(ErrorCode.ATTENDANCE_OBJECT_NOT_FOUND, input, "STUDENT_NOT_FOUND")

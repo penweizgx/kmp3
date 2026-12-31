@@ -122,9 +122,10 @@ class AttendanceWriteTransferRaceIT {
         val release = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(2)
         try {
-            val write = pool.submit<Int> {
+            val write = pool.submit<Pair<Int, String>> {
                 ready.countDown(); release.await(10, TimeUnit.SECONDS)
-                world.base.change(student, "SIGN_IN").status
+                val response = world.base.change(student, "SIGN_IN")
+                Pair(response.status, response.contentAsString)
             }
             val transfer = pool.submit<Pair<Int, Int>> {
                 ready.countDown(); release.await(10, TimeUnit.SECONDS)
@@ -133,7 +134,8 @@ class AttendanceWriteTransferRaceIT {
             }
             assertTrue(ready.await(10, TimeUnit.SECONDS))
             release.countDown()
-            assertEquals(200, write.get(20, TimeUnit.SECONDS), "日写必须成功")
+            val (writeStatus, writeBody) = write.get(20, TimeUnit.SECONDS)
+            assertEquals(200, writeStatus, "日写必须成功，实际：$writeStatus $writeBody")
             val (transferStatus, transferCode) = transfer.get(20, TimeUnit.SECONDS)
             when (transferStatus) {
                 200 -> Unit // 日写先提交：调班看到今天已到校。

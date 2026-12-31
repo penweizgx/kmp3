@@ -62,4 +62,47 @@ class AttendanceAutoConfiguration {
         @Qualifier("tenantTransactionManager") manager: org.springframework.transaction.PlatformTransactionManager,
     ): com.kmpc.attendance.application.leave.LeaveTransactionPort =
         com.kmpc.attendance.infrastructure.persistence.JpaLeaveUnitOfWork(entityManager, outbox, ids, manager)
+
+    @Bean
+    fun attendanceArchiveStorage(
+        @Qualifier("tenantEntityManager") entityManager: EntityManager,
+        ids: com.kmpc.platform.domain.id.IdGenerator,
+        outbox: com.kmpc.platform.outbox.OutboxRecorder,
+    ): com.kmpc.attendance.infrastructure.persistence.JpaAttendanceArchiveStorage =
+        com.kmpc.attendance.infrastructure.persistence.JpaAttendanceArchiveStorage(entityManager, ids, outbox)
+
+    @Bean
+    fun classReportStorage(
+        @Qualifier("tenantEntityManager") entityManager: EntityManager,
+        ids: com.kmpc.platform.domain.id.IdGenerator,
+        outbox: com.kmpc.platform.outbox.OutboxRecorder,
+    ): com.kmpc.attendance.application.report.ClassReportStoragePort =
+        com.kmpc.attendance.infrastructure.persistence.JpaClassReportStorage(entityManager, ids, outbox)
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+        com.kmpc.attendance.application.report.ClassAttendanceReportService::class,
+    )
+    fun classReportReconciliationListener(
+        reports: com.kmpc.attendance.application.report.ClassAttendanceReportService,
+        enrollment: com.kmpc.contracts.port.AttendanceEnrollmentQueryPort,
+    ): com.kmpc.attendance.infrastructure.report.ClassReportReconciliationListener =
+        com.kmpc.attendance.infrastructure.report.ClassReportReconciliationListener(reports, enrollment)
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+        com.kmpc.attendance.application.report.ClassAttendanceReportService::class,
+    )
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        prefix = "kmp.attendance.report-scheduler",
+        name = ["enabled"],
+        havingValue = "true",
+        matchIfMissing = false,
+    )
+    fun classAttendanceReportScheduler(
+        registry: com.kmpc.platform.outbox.OutboxTenantRegistry,
+        reports: com.kmpc.attendance.application.report.ClassAttendanceReportService,
+        clock: java.time.Clock,
+    ): com.kmpc.attendance.infrastructure.report.ClassAttendanceReportScheduler =
+        com.kmpc.attendance.infrastructure.report.ClassAttendanceReportScheduler(registry, reports, clock)
 }

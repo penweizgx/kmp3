@@ -51,6 +51,7 @@ open class StudentCommandHandler(
     outbox: OutboxRecorder,
     private val idempotency: EnrollmentCommandIdempotencyStore = NoopEnrollmentCommandIdempotencyStore(),
     private val guardianTenantIndex: GuardianTenantIndexPort = GuardianTenantIndexPort.NOOP,
+    private val sourceRev: EnrollmentClazzSourceRevPort = EnrollmentClazzSourceRevPort.NOOP,
 ) : OutboxAwareHandler(outbox) {
 
     /**
@@ -141,6 +142,8 @@ open class StudentCommandHandler(
      */
     @Transactional("tenantTransactionManager")
     open fun handle(cmd: LeaveSchoolCmd): LeaveSchoolResult {
+        // 先按班级升序推进潜在受影响主班的来源修订锁，严格遵守「班级来源锁 → 学生锁」全局顺序。
+        sourceRev.bumpOpenPrimaryClazzesOfStudent(cmd.studentId)
         // ⚠️ 终态检查在幂等块外：已 LEFT 一律 50004（同一 commandId 也是），见上方 KDoc。
         val student = students.lockForUpdate(cmd.studentId) ?: studentNotFound(cmd.studentId)
         if (student.isLeft) studentAlreadyLeft(cmd.studentId)

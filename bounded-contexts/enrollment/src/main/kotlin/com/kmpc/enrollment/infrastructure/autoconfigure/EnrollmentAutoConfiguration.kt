@@ -119,12 +119,20 @@ class EnrollmentAutoConfiguration {
         com.kmpc.enrollment.infrastructure.supplier.BillingEnrollmentQueryAdapter(entityManager)
 
     @Bean
+    @ConditionalOnMissingBean(com.kmpc.enrollment.infrastructure.persistence.EnrollmentClazzRevGuard::class)
+    fun enrollmentClazzRevGuard(
+        @Qualifier("tenantEntityManager") entityManager: EntityManager,
+    ): com.kmpc.enrollment.infrastructure.persistence.EnrollmentClazzRevGuard =
+        com.kmpc.enrollment.infrastructure.persistence.EnrollmentClazzRevGuard(entityManager)
+
+    @Bean
     @ConditionalOnMissingBean(AttendanceEnrollmentQueryPort::class)
     fun attendanceEnrollmentQueryPort(
         @Qualifier("tenantEntityManager") entityManager: EntityManager,
         students: StudentRepository,
         clazzes: ClazzQueryPort,
-    ): AttendanceEnrollmentQueryAdapter = AttendanceEnrollmentQueryAdapter(entityManager, students, clazzes)
+        revGuard: com.kmpc.enrollment.infrastructure.persistence.EnrollmentClazzRevGuard,
+    ): AttendanceEnrollmentQueryAdapter = AttendanceEnrollmentQueryAdapter(entityManager, students, clazzes, revGuard)
 
     /**
      * 命令幂等存储（`t_enrollment_command`）。
@@ -236,6 +244,7 @@ class EnrollmentAutoConfiguration {
         outbox: OutboxRecorder,
         idempotency: EnrollmentCommandIdempotencyStore,
         guardianTenantIndex: org.springframework.beans.factory.ObjectProvider<GuardianTenantIndexPort>,
+        sourceRev: com.kmpc.enrollment.infrastructure.persistence.EnrollmentClazzRevGuard,
     ): StudentCommandHandler = StudentCommandHandler(
         students = students,
         memberships = memberships,
@@ -247,6 +256,7 @@ class EnrollmentAutoConfiguration {
         outbox = outbox,
         idempotency = idempotency,
         guardianTenantIndex = guardianTenantIndex.getIfAvailable { GuardianTenantIndexPort.NOOP },
+        sourceRev = sourceRev,
     )
 
     /**
@@ -298,6 +308,7 @@ class EnrollmentAutoConfiguration {
         idempotency: EnrollmentCommandIdempotencyStore,
         attendance: com.kmpc.contracts.port.TransferAttendanceGuardPort,
         @Qualifier("tenantTransactionManager") manager: PlatformTransactionManager,
+        sourceRev: com.kmpc.enrollment.infrastructure.persistence.EnrollmentClazzRevGuard,
     ): ClazzMembershipCommandHandler = ClazzMembershipCommandHandler(
         students = students,
         memberships = memberships,
@@ -308,6 +319,7 @@ class EnrollmentAutoConfiguration {
         idempotency = idempotency,
         attendance = attendance,
         transfers = TransactionTemplate(manager),
+        sourceRev = sourceRev,
     )
 
     /**

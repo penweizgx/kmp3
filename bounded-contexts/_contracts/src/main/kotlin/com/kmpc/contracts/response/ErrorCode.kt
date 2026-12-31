@@ -290,6 +290,10 @@ enum class ErrorCode(val code: Int, val httpStatus: Int, val msg: String) {
     ATTENDANCE_DAY_NOT_ELIGIBLE(60002, 400, "该日期或主班范围不可执行此操作"),
     ATTENDANCE_MONTH_LOCKED(60003, 400, "学生月份已归档锁定"),
     ATTENDANCE_FACT_CONFLICT(60004, 400, "日考勤事实冲突"),
+    ATTENDANCE_ARCHIVE_INCOMPLETE(60005, 400, "学生归档所需日考勤认定不完整"),
+    ATTENDANCE_ARCHIVE_VERSION_CONFLICT(60006, 400, "归档版本或撤销申请状态已变化，请刷新"),
+    ATTENDANCE_REPORT_PREREQUISITE_MISSING(60007, 400, "班级报表所需学生归档或日事实缺失"),
+    ATTENDANCE_REPORT_SOURCE_CHANGED(60008, 400, "报表生成期间来源数据已变化，请刷新后重试"),
     ATTENDANCE_OBJECT_NOT_FOUND(60009, 400, "考勤对象不存在"),
     ATTENDANCE_COMMAND_INPUT_CONFLICT(60010, 400, "同一命令 ID 对应不同业务输入"),
     /**

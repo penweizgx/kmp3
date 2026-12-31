@@ -337,10 +337,10 @@ class AttendanceD2HttpIT {
         val todayView = days.single { it["date"] == world.today.toString() }
         assertEquals("PRESENT", todayView["status"])
 
-        // 归档视图本轮未开放：显式 archiveVersion ⇒ 90010
+        // D4 已开放归档快照视图：不存在归档版本时返回 60009
         val archived = world.studentMonth(studentId, month, archiveVersion = 1)
         assertEquals(400, archived.status)
-        assertEquals(90010, archived.jsonInt("$.code"))
+        assertEquals(60009, archived.jsonInt("$.code"))
 
         // 月份格式非法（YearMonth.parse 失败）⇒ 90001
         val badMonth = world.getJson(

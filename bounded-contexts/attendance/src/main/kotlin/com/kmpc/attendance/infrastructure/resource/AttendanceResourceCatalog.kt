@@ -33,6 +33,31 @@ class AttendanceResourceCatalog : ResourceCatalogPort {
             action("leave-read", "请假查询", "attendance:leave:read"),
             action("leave-decide", "请假审批", "attendance:leave:decide"),
             action("leave-manage", "请假登记与维护", "attendance:leave:manage"),
+            ResourceNode(
+                code = "attendance.monthly", type = ResourceType.MENU, parentCode = "attendance", name = "班级月度考勤",
+                route = "/attendance/monthly", component = "attendance/Monthly", visible = true,
+                permissionCode = AttendancePermissions.MONTH_READ,
+            ),
+            ResourceNode(
+                code = "attendance.monthly.archive", type = ResourceType.BUTTON, parentCode = "attendance.monthly",
+                name = "学生月归档", permissionCode = AttendancePermissions.MONTH_ARCHIVE,
+            ),
+            ResourceNode(
+                code = "attendance.monthly.request-unlock", type = ResourceType.BUTTON, parentCode = "attendance.monthly",
+                name = "发起撤销归档申请", permissionCode = AttendancePermissions.MONTH_REQUEST_UNLOCK,
+            ),
+            ResourceNode(
+                code = "attendance.monthly.decide-unlock", type = ResourceType.BUTTON, parentCode = "attendance.monthly",
+                name = "审批撤销归档申请", permissionCode = AttendancePermissions.MONTH_DECIDE_UNLOCK,
+            ),
+            ResourceNode(
+                code = "attendance.monthly.report-read", type = ResourceType.BUTTON, parentCode = "attendance.monthly",
+                name = "班级归档报表查询", permissionCode = AttendancePermissions.REPORT_READ,
+            ),
+            ResourceNode(
+                code = "attendance.monthly.report-generate", type = ResourceType.BUTTON, parentCode = "attendance.monthly",
+                name = "班级归档报表生成", permissionCode = AttendancePermissions.REPORT_GENERATE,
+            ),
         )
 
         private fun action(code: String, name: String, permission: String) = ResourceNode(

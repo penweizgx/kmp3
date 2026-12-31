@@ -517,11 +517,14 @@ object TestTables {
         "t_clazz_membership",
         "t_guardian_contact",
         "t_enrollment_command",
+        "t_enrollment_clazz_rev",
     )
 
     val ATTENDANCE_TEMPLATES = listOf(
         "t_attendance_day", "t_attendance_day_audit", "t_attendance_command", "t_attendance_student_month",
         "t_leave_application", "t_effective_leave", "t_effective_leave_coverage",
+        "t_attendance_student_month_snapshot", "t_attendance_unlock_request",
+        "t_attendance_class_report", "t_attendance_class_report_version", "t_attendance_report_schedule_run",
     )
 
     /** platform-outbox 测试租户编号。 */

@@ -139,8 +139,9 @@ open class LeaveCommandService(
     }
 
     private fun execute(principal: AccountPrincipal, input: LeaveWriteInput, permission: String): LeaveWriteReceipt {
-        access.requireStudentObject(principal, input.campusId, input.studentId, permission, YearMonth.from(input.fromDate))
-        calendars.prepareYears(monthsBetween(input.fromDate, input.toDate).map { it.year }.distinct())
+        val (lockFrom, lockTo) = effectiveRange(input)
+        access.requireStudentObject(principal, input.campusId, input.studentId, permission, YearMonth.from(lockFrom))
+        calendars.prepareYears(monthsBetween(lockFrom, lockTo).map { it.year }.distinct())
         return independent.independent {
             try {
                 transactions.commit(input) { applyChange(principal, input, permission) }
@@ -156,25 +157,22 @@ open class LeaveCommandService(
 
     /** 变化块：在提交器事务内执行，任何业务拒绝都抛出并整单回滚。 */
     private fun applyChange(principal: AccountPrincipal, input: LeaveWriteInput, permission: String): LeaveCommitOutcome {
-        access.requireStudentObject(principal, input.campusId, input.studentId, permission, YearMonth.from(input.fromDate))
-        val months = monthsBetween(input.fromDate, input.toDate)
-        calendars.lockYears(months.map { it.year }.distinct().sorted())
+        val (lockFrom, lockTo) = effectiveRange(input)
+        val fullMonths = monthsBetween(lockFrom, lockTo)
+        access.requireStudentObject(principal, input.campusId, input.studentId, permission, YearMonth.from(lockFrom))
+        calendars.lockYears(fullMonths.map { it.year }.distinct().sorted())
         if (!enrollment.lockStudent(input.studentId)) fail(input, ErrorCode.ATTENDANCE_OBJECT_NOT_FOUND, "STUDENT_NOT_FOUND")
-        val membership = enrollment.currentPrimaryMemberships(input.studentId, input.fromDate, input.toDate)
-            .singleOrNull { it.campusId == input.campusId }
-            ?: fail(input, ErrorCode.ATTENDANCE_DAY_NOT_ELIGIBLE, "OUTSIDE_MEMBERSHIP")
-        access.requireStudentDay(principal, input.campusId, input.studentId, membership.clazzId, input.fromDate, permission)
-        months.forEach { month ->
-            if (storage.lockMonth(input.campusId, input.studentId, month).locked) {
-                throw BizException(ErrorCode.ATTENDANCE_MONTH_LOCKED, data = AttendanceFailureDetail(
-                    input.studentId, input.campusId, membership.clazzId, emptyList(), listOf(month.toString()),
-                ))
-            }
-        }
+        // AT-04 / AT-39：待受理申请在月份归档后仍允许驳回，不触碰任何日认定或月锁。
         if (input.action == LeaveWriteAction.REJECT) {
             val row = applicationQueries.application(input.tenantId, input.campusId, requireNotNull(input.applicationId))
                 ?: throw BizException(ErrorCode.ATTENDANCE_OBJECT_NOT_FOUND)
             if (row.version != input.expectedVersion) throw BizException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT)
+            val rejectMemberships = enrollment.currentPrimaryMemberships(input.studentId, input.fromDate, input.toDate)
+                .filter { it.campusId == input.campusId }
+            val rejectTarget = rejectMemberships.firstOrNull()
+            if (rejectTarget != null) {
+                access.requireStudentDay(principal, input.campusId, input.studentId, rejectTarget.clazzId, rejectTarget.effectiveFrom, permission)
+            }
             val application = LeaveApplication.restore(
                 row.applicationId, row.tenantId, row.campusId, row.studentId, row.fromDate, row.toDate, row.type,
                 row.reason, row.sourceType, row.status, null, row.decidedBy, row.decisionReason, row.version,
@@ -182,11 +180,40 @@ open class LeaveCommandService(
             application.reject(input.actorId, input.occurredAt, requireNotNull(input.reason), input.commandId)
             return LeaveCommitOutcome(application, emptyList(), emptyList())
         }
-        return if (input.action in MAINTAINING) maintain(input, membership) else create(input, membership)
+        val memberships = enrollment.currentPrimaryMemberships(input.studentId, lockFrom, lockTo)
+            .filter { it.campusId == input.campusId }
+            .sortedBy { it.effectiveFrom }
+        if (memberships.isEmpty()) fail(input, ErrorCode.ATTENDANCE_DAY_NOT_ELIGIBLE, "OUTSIDE_MEMBERSHIP")
+        // 锁定受影响的月根：SPLIT 仅检查拆点及之后的未归档目标段（AT-05 / AT-32）；ADJUST 检查新旧区间并集。
+        val monthsToCheckLock = if (input.action == LeaveWriteAction.SPLIT) {
+            monthsBetween(requireNotNull(input.splitDate), input.toDate)
+        } else {
+            fullMonths
+        }
+        val primaryClazzId = memberships.first().clazzId
+        monthsToCheckLock.forEach { month ->
+            if (storage.lockMonth(input.campusId, input.studentId, month).locked) {
+                throw BizException(ErrorCode.ATTENDANCE_MONTH_LOCKED, data = AttendanceFailureDetail(
+                    input.studentId, input.campusId, primaryClazzId, emptyList(), listOf(month.toString()),
+                ))
+            }
+        }
+        // 逐主班归属段核验对象权限，确保跨转班请假时所有受影响日期都有权操作。
+        val authMemberships = if (input.action == LeaveWriteAction.SPLIT) {
+            val splitDate = requireNotNull(input.splitDate)
+            memberships.filter { it.effectiveTo >= splitDate }.ifEmpty { memberships }
+        } else {
+            memberships
+        }
+        authMemberships.forEach { m ->
+            val checkDate = if (input.action == LeaveWriteAction.SPLIT) maxOf(m.effectiveFrom, requireNotNull(input.splitDate)) else m.effectiveFrom
+            access.requireStudentDay(principal, input.campusId, input.studentId, m.clazzId, checkDate, permission)
+        }
+        return if (input.action in MAINTAINING) maintain(input, memberships, lockFrom, lockTo) else create(input, memberships)
     }
 
-    /** 审批通过或直接登记：覆盖日空闲后新建记录与日认定；驳回只改申请。 */
-    private fun create(input: LeaveWriteInput, membership: AttendancePrimaryMembership): LeaveCommitOutcome {
+    /** 审批通过或直接登记：覆盖日空闲后新建记录与日认定；驳回已在上方独立处理。 */
+    private fun create(input: LeaveWriteInput, memberships: List<AttendancePrimaryMembership>): LeaveCommitOutcome {
         val application = input.applicationId?.let { id ->
             val row = applicationQueries.application(input.tenantId, input.campusId, id)
                 ?: throw BizException(ErrorCode.ATTENDANCE_OBJECT_NOT_FOUND)
@@ -196,21 +223,21 @@ open class LeaveCommandService(
                 row.reason, row.sourceType, row.status, null, row.decidedBy, row.decisionReason, row.version,
             )
         }
-        val dates = attendanceDays(input.campusId, input.studentId, membership, input.fromDate, input.toDate)
+        val dates = attendanceDays(input.campusId, memberships, input.fromDate, input.toDate)
         if (dates.isEmpty()) fail(input, ErrorCode.ATTENDANCE_DAY_NOT_ELIGIBLE, "NO_ATTENDANCE_DAY")
-        val facts = facts(input)
-        val blocked = dates.filter { facts[it]?.current?.result != null }
-        if (blocked.isNotEmpty()) throw conflict(input, membership, facts, blocked)
+        val dayFacts = facts(input, input.fromDate, input.toDate)
+        val blocked = dates.filter { dayFacts[it]?.current?.result != null }
+        if (blocked.isNotEmpty()) throw conflict(input, membershipFor(memberships, blocked.first()), dayFacts, blocked)
         application?.approve(input.actorId, input.occurredAt, input.commandId)
         val record = EffectiveLeave.record(
             ids.nextId(), input.tenantId, input.campusId, input.studentId, input.type, input.sourceType,
             input.applicationId.takeIf { input.sourceType == LeaveSourceType.APPLICATION },
             input.fromDate, input.toDate, dates.map { EffectiveLeaveCoverage(it) },
         )
-        val context = context(input, membership)
         val days = dates.map { date ->
-            val day = facts[date] ?: newDay(input, membership, date)
-            day.applyLeave(context, DayAttendanceLeaveRef(record.id, input.applicationId), input.reason)
+            val m = membershipFor(memberships, date)
+            val day = dayFacts[date] ?: newDay(input, m, date)
+            day.applyLeave(context(input, m), DayAttendanceLeaveRef(record.id, input.applicationId), input.reason)
             day
         }
         return LeaveCommitOutcome(application, listOf(LeaveRecordWrite(record)), days)
@@ -218,7 +245,7 @@ open class LeaveCommandService(
 
     /** 调整/销假/拆分/作废：刷新既有记录，按覆盖变化增量维护日认定。 */
     private fun maintain(
-        input: LeaveWriteInput, membership: AttendancePrimaryMembership,
+        input: LeaveWriteInput, memberships: List<AttendancePrimaryMembership>, lockFrom: LocalDate, lockTo: LocalDate,
     ): LeaveCommitOutcome {
         val recordId = requireNotNull(input.recordId)
         val row = applicationQueries.effectiveLeave(input.tenantId, input.campusId, recordId)
@@ -231,53 +258,61 @@ open class LeaveCommandService(
             row.sourceApplicationId, row.parentRecordId, row.fromDate, row.toDate,
             covered.map { EffectiveLeaveCoverage(it) }, row.status, row.endedOn, row.version,
         )
-        val context = context(input, membership)
         val writes = mutableListOf<LeaveRecordWrite>()
         val days = mutableListOf<DayAttendance>()
         val reason = requireNotNull(input.reason)
+        val dayFacts = facts(input, lockFrom, lockTo)
         when (input.action) {
             LeaveWriteAction.ADJUST -> {
-                val next = attendanceDays(input.campusId, input.studentId, membership,
-                    requireNotNull(input.nextFrom), requireNotNull(input.nextTo))
+                val nextFrom = requireNotNull(input.nextFrom)
+                val nextTo = requireNotNull(input.nextTo)
+                val next = attendanceDays(input.campusId, memberships, nextFrom, nextTo)
                 val own = covered.toSet()
-                val outside = next.filter { it !in own && facts(input)[it]?.current?.result != null }
-                if (outside.isNotEmpty()) throw conflict(input, membership, facts(input), outside)
+                val outside = next.filter { it !in own && dayFacts[it]?.current?.result != null }
+                if (outside.isNotEmpty()) throw conflict(input, membershipFor(memberships, outside.first()), dayFacts, outside)
                 record.adjust(input.actorId, input.occurredAt, reason,
-                    requireNotNull(input.nextFrom), requireNotNull(input.nextTo), next.map { EffectiveLeaveCoverage(it) }, input.commandId)
+                    nextFrom, nextTo, next.map { EffectiveLeaveCoverage(it) }, input.commandId)
                 writes += LeaveRecordWrite(record)
-                sync(input, membership, context, own, next.toSet(), recordId, daySink = days)
+                sync(input, memberships, dayFacts, own, next.toSet(), recordId, daySink = days)
             }
             LeaveWriteAction.END -> {
                 val returnDate = requireNotNull(input.returnDate)
                 record.end(input.actorId, input.occurredAt, reason, returnDate, input.commandId)
                 writes += LeaveRecordWrite(record)
-                sync(input, membership, context, covered.toSet(), covered.filter { it < returnDate }.toSet(), recordId, daySink = days)
+                sync(input, memberships, dayFacts, covered.toSet(), covered.filter { it < returnDate }.toSet(), recordId, daySink = days)
             }
             LeaveWriteAction.SPLIT -> {
                 val splitDate = requireNotNull(input.splitDate)
-                val kept = covered.filter { it < splitDate }.toSet()
-                val childDates = attendanceDays(input.campusId, input.studentId, membership, splitDate, row.toDate)
+                val childDates = attendanceDays(input.campusId, memberships, splitDate, row.toDate)
                 val own = covered.toSet()
-                val outside = childDates.filter { it !in own && facts(input)[it]?.current?.result != null }
-                if (outside.isNotEmpty()) throw conflict(input, membership, facts(input), outside)
+                val outside = childDates.filter { it !in own && dayFacts[it]?.current?.result != null }
+                if (outside.isNotEmpty()) throw conflict(input, membershipFor(memberships, outside.first()), dayFacts, outside)
                 record.split(input.actorId, input.occurredAt, reason, splitDate, input.commandId)
                 val child = EffectiveLeave.childOf(record, ids.nextId(), splitDate, row.toDate,
                     childDates.map { EffectiveLeaveCoverage(it) })
                 writes += LeaveRecordWrite(record)
                 writes += LeaveRecordWrite(child)
-                // 拆点及之后的日期原属父记录：只转移覆盖来源，不新建、不重复校验。
-                val dayFacts = facts(input)
+                // 原属父记录的拆点及之后日期：转移覆盖来源到子记录（修复此前误写 `- own` 导致未转移的缺陷）。
+                (childDates.toSet() intersect own).sorted().forEach { date ->
+                    val m = membershipFor(memberships, date)
+                    val day = dayFacts[date] ?: newDay(input, m, date)
+                    if (day.current?.leave?.recordId != recordId) throw conflict(input, m, dayFacts, listOf(date))
+                    day.replaceLeave(context(input, m), recordId, DayAttendanceLeaveRef(child.id, input.applicationId), reason)
+                    days += day
+                }
+                // 若拆点及之后存在新出现的应考勤日（如校历变更后），补写子记录请假认定。
                 (childDates.toSet() - own).sorted().forEach { date ->
-                    val day = dayFacts[date] ?: newDay(input, membership, date)
-                    if (day.current?.leave?.recordId != recordId) throw conflict(input, membership, dayFacts, listOf(date))
-                    day.replaceLeave(context, recordId, DayAttendanceLeaveRef(child.id, input.applicationId), reason)
+                    val m = membershipFor(memberships, date)
+                    val day = dayFacts[date] ?: newDay(input, m, date)
+                    if (day.current?.result != null) throw conflict(input, m, dayFacts, listOf(date))
+                    day.applyLeave(context(input, m), DayAttendanceLeaveRef(child.id, input.applicationId), reason)
                     days += day
                 }
             }
             LeaveWriteAction.VOID -> {
                 record.void(input.actorId, input.occurredAt, reason, input.commandId)
                 writes += LeaveRecordWrite(record)
-                sync(input, membership, context, covered.toSet(), emptySet(), recordId, daySink = days)
+                sync(input, memberships, dayFacts, covered.toSet(), emptySet(), recordId, daySink = days)
             }
             else -> throw BizException(ErrorCode.PARAM_INVALID)
         }
@@ -287,26 +322,44 @@ open class LeaveCommandService(
 
     /** 依覆盖变化重算日认定：新增 applyLeave、移除 clearLeave、保留原样。 */
     private fun sync(
-        input: LeaveWriteInput, membership: AttendancePrimaryMembership, context: DayAttendanceChangeContext,
+        input: LeaveWriteInput, memberships: List<AttendancePrimaryMembership>,
+        dayFacts: Map<LocalDate, DayAttendance>,
         before: Set<LocalDate>, after: Set<LocalDate>, recordId: Long, daySink: MutableList<DayAttendance>,
     ) {
-        val facts = facts(input)
         (after - before).sorted().forEach { date ->
-            val day = facts[date] ?: newDay(input, membership, date)
-            if (day.current?.result != null) throw conflict(input, membership, facts, listOf(date))
-            day.applyLeave(context, DayAttendanceLeaveRef(recordId, input.applicationId), input.reason)
+            val m = membershipFor(memberships, date)
+            val day = dayFacts[date] ?: newDay(input, m, date)
+            if (day.current?.result != null) throw conflict(input, m, dayFacts, listOf(date))
+            day.applyLeave(context(input, m), DayAttendanceLeaveRef(recordId, input.applicationId), input.reason)
             daySink += day
         }
         (before - after).sorted().forEach { date ->
-            val day = facts[date] ?: return@forEach
+            val day = dayFacts[date] ?: return@forEach
             if (day.current?.leave?.recordId != recordId) return@forEach
-            day.clearLeave(context, recordId, input.reason ?: "维护")
+            val m = membershipForOrNull(memberships, date)
+                ?: AttendancePrimaryMembership(day.attribution.membershipId, input.studentId, null,
+                    day.attribution.clazzId, input.campusId, date, date, date, date)
+            day.clearLeave(context(input, m), recordId, input.reason ?: "维护")
             daySink += day
         }
     }
 
-    private fun facts(input: LeaveWriteInput): Map<LocalDate, DayAttendance> =
-        storage.currentDays(input.campusId, input.studentId, input.fromDate, input.toDate).associateBy { it.key.date }
+    private fun effectiveRange(input: LeaveWriteInput): Pair<LocalDate, LocalDate> =
+        if (input.action == LeaveWriteAction.ADJUST) {
+            minOf(input.fromDate, requireNotNull(input.nextFrom)) to maxOf(input.toDate, requireNotNull(input.nextTo))
+        } else {
+            input.fromDate to input.toDate
+        }
+
+    private fun membershipFor(memberships: List<AttendancePrimaryMembership>, date: LocalDate): AttendancePrimaryMembership =
+        membershipForOrNull(memberships, date)
+            ?: throw BizException(ErrorCode.ATTENDANCE_DAY_NOT_ELIGIBLE)
+
+    private fun membershipForOrNull(memberships: List<AttendancePrimaryMembership>, date: LocalDate): AttendancePrimaryMembership? =
+        memberships.firstOrNull { date in it.effectiveFrom..it.effectiveTo }
+
+    private fun facts(input: LeaveWriteInput, from: LocalDate, to: LocalDate): Map<LocalDate, DayAttendance> =
+        storage.currentDays(input.campusId, input.studentId, from, to).associateBy { it.key.date }
 
     private fun conflict(
         input: LeaveWriteInput, membership: AttendancePrimaryMembership,
@@ -322,10 +375,10 @@ open class LeaveCommandService(
     }
 
     private fun attendanceDays(
-        campusId: Long, studentId: Long, membership: AttendancePrimaryMembership, from: LocalDate, to: LocalDate,
+        campusId: Long, memberships: List<AttendancePrimaryMembership>, from: LocalDate, to: LocalDate,
     ): List<LocalDate> = monthsBetween(from, to)
         .flatMap { month -> calendars.currentMonth(campusId, month).filter { it.type.isAttendanceDay() }.map { it.date } }
-        .filter { it in from..to && it in membership.effectiveFrom..membership.effectiveTo }
+        .filter { date -> date in from..to && memberships.any { date in it.effectiveFrom..it.effectiveTo } }
         .distinct().sorted()
 
     private fun newDay(input: LeaveWriteInput, membership: AttendancePrimaryMembership, date: LocalDate) =

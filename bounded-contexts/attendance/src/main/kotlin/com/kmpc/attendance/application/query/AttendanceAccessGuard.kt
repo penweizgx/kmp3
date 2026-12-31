@@ -16,6 +16,12 @@ object AttendancePermissions {
     const val LEAVE_READ = "attendance:leave:read"
     const val LEAVE_DECIDE = "attendance:leave:decide"
     const val LEAVE_MANAGE = "attendance:leave:manage"
+    const val MONTH_READ = "attendance:month:read"
+    const val MONTH_ARCHIVE = "attendance:month:archive"
+    const val MONTH_REQUEST_UNLOCK = "attendance:month:request-unlock"
+    const val MONTH_DECIDE_UNLOCK = "attendance:month:decide-unlock"
+    const val REPORT_READ = "attendance:report:read"
+    const val REPORT_GENERATE = "attendance:report:generate"
 }
 
 fun interface AttendanceTenantIdProvider { fun currentTenantId(): Long }

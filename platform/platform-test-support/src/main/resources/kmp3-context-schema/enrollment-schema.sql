@@ -270,3 +270,26 @@ CREATE TABLE IF NOT EXISTS t_admission_command (
     request_digest CHAR(64) NOT NULL,
     result_json JSON NULL
 ) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS t_enrollment_clazz_rev (
+    id BIGINT NOT NULL,
+    clazz_id BIGINT NOT NULL,
+    revision BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_enrollment_clazz_rev (clazz_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'enrollment 班级考勤来源修订锚点';
+
+-- 存量测试库兼容（同 V006__student_campus.sql，可重复执行）。
+SET @student_ddl = IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE()
+    AND table_name='t_student' AND column_name='campus_id'), 'SELECT 1',
+    'ALTER TABLE t_student ADD campus_id BIGINT NULL, ADD INDEX idx_student_campus_status (campus_id,status,id)');
+PREPARE stmt FROM @student_ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @command_ddl = IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE()
+    AND table_name='t_enrollment_command' AND column_name='campus_id'), 'SELECT 1',
+    'ALTER TABLE t_enrollment_command ADD campus_id BIGINT NULL');
+PREPARE stmt FROM @command_ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;

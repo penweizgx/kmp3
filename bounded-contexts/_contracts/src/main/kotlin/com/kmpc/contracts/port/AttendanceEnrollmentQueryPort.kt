@@ -24,7 +24,30 @@ interface AttendanceEnrollmentQueryPort {
 
     /** 已离校的学籍仍存在，可以查阅历史。 */
     fun studentExists(studentId: Long): Boolean
+
+    /** 查询班级在闭区间内的主班学籍变动事件（含非考勤日），供班月矩阵展示。 */
+    fun enrollmentEventsForClazz(
+        clazzId: Long,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<AttendanceEnrollmentEvent> = emptyList()
 }
+
+enum class AttendanceEnrollmentEventType {
+    ENROLLED,
+    LEFT_SCHOOL,
+    TRANSFERRED_IN,
+    TRANSFERRED_OUT,
+    REMOVED,
+}
+
+data class AttendanceEnrollmentEvent(
+    val studentId: Long,
+    val clazzId: Long,
+    val membershipId: Long,
+    val date: LocalDate,
+    val type: AttendanceEnrollmentEventType,
+)
 
 data class AttendancePrimaryMembership(
     val membershipId: Long,

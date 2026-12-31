@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS t_attendance_student_month (
     attendance_month varchar(7) NOT NULL,
     locked bit NOT NULL DEFAULT b'0',
     archive_version bigint NULL,
+    last_archive_version bigint NOT NULL DEFAULT 0,
     opt_created_at bigint NOT NULL,
     opt_modified_at bigint NOT NULL,
     opt_version int NOT NULL DEFAULT 0,
@@ -58,6 +59,13 @@ CREATE TABLE IF NOT EXISTS t_attendance_student_month (
     PRIMARY KEY (id),
     UNIQUE KEY uk_attendance_student_month (campus_id, student_id, attendance_month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+SET @student_month_ddl = IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE()
+    AND table_name='t_attendance_student_month' AND column_name='last_archive_version'), 'SELECT 1',
+    'ALTER TABLE t_attendance_student_month ADD COLUMN last_archive_version BIGINT NOT NULL DEFAULT 0 AFTER archive_version');
+PREPARE stmt FROM @student_month_ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- D3 请假：申请（待受理由受控测试数据构造，不开放提交端点）。
 CREATE TABLE IF NOT EXISTS t_leave_application (
@@ -118,4 +126,116 @@ CREATE TABLE IF NOT EXISTS t_effective_leave_coverage (
     PRIMARY KEY (id),
     UNIQUE KEY uk_effective_leave_coverage (campus_id, student_id, coverage_date),
     KEY idx_effective_leave_coverage_record (record_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- D4 学生月归档不可变快照
+CREATE TABLE IF NOT EXISTS t_attendance_student_month_snapshot (
+    id bigint NOT NULL,
+    tenant_id bigint NOT NULL,
+    campus_id bigint NOT NULL,
+    student_id bigint NOT NULL,
+    attendance_month varchar(7) NOT NULL,
+    student_month_id bigint NOT NULL,
+    archive_version bigint NOT NULL,
+    archived_by bigint NOT NULL,
+    archived_by_name varchar(100) NULL,
+    archived_at datetime(6) NOT NULL,
+    calendar_digest varchar(64) NOT NULL,
+    snapshot_payload json NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_attendance_month_snapshot (student_month_id, archive_version),
+    KEY idx_attendance_month_snapshot_lookup (campus_id, student_id, attendance_month, archive_version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- D4 学生月归档撤销申请
+CREATE TABLE IF NOT EXISTS t_attendance_unlock_request (
+    id bigint NOT NULL,
+    tenant_id bigint NOT NULL,
+    campus_id bigint NOT NULL,
+    student_id bigint NOT NULL,
+    attendance_month varchar(7) NOT NULL,
+    student_month_id bigint NOT NULL,
+    target_archive_version bigint NOT NULL,
+    status varchar(24) NOT NULL,
+    reason varchar(1000) NOT NULL,
+    requested_by bigint NOT NULL,
+    requested_by_name varchar(100) NULL,
+    requested_at datetime(6) NOT NULL,
+    decided_by bigint NULL,
+    decided_by_name varchar(100) NULL,
+    decided_at datetime(6) NULL,
+    decision_reason varchar(1000) NULL,
+    active_pending_key varchar(128) NULL,
+    opt_created_at bigint NOT NULL,
+    opt_modified_at bigint NOT NULL,
+    opt_version int NOT NULL DEFAULT 0,
+    opt_deleted bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_attendance_unlock_pending (active_pending_key),
+    KEY idx_attendance_unlock_campus (campus_id, attendance_month, status),
+    KEY idx_attendance_unlock_student (campus_id, student_id, attendance_month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- D5 班级月度考勤归档报表根
+CREATE TABLE IF NOT EXISTS t_attendance_class_report (
+    id bigint NOT NULL,
+    tenant_id bigint NOT NULL,
+    campus_id bigint NOT NULL,
+    clazz_id bigint NOT NULL,
+    attendance_month varchar(7) NOT NULL,
+    latest_version bigint NOT NULL DEFAULT 0,
+    stale_flagged bit NOT NULL DEFAULT b'0',
+    last_term_id bigint NULL,
+    last_grade_level varchar(64) NULL,
+    last_published_at datetime(6) NULL,
+    last_source_digest varchar(64) NULL,
+    opt_created_at bigint NOT NULL,
+    opt_modified_at bigint NOT NULL,
+    opt_version int NOT NULL DEFAULT 0,
+    opt_deleted bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_attendance_class_report (campus_id, clazz_id, attendance_month),
+    KEY idx_attendance_class_report_filter (campus_id, attendance_month, last_term_id, last_grade_level)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- D5 班级月度考勤归档报表不可变版本
+CREATE TABLE IF NOT EXISTS t_attendance_class_report_version (
+    id bigint NOT NULL,
+    tenant_id bigint NOT NULL,
+    report_id bigint NOT NULL,
+    campus_id bigint NOT NULL,
+    clazz_id bigint NOT NULL,
+    attendance_month varchar(7) NOT NULL,
+    report_version bigint NOT NULL,
+    trigger_type varchar(24) NOT NULL,
+    generated_by bigint NOT NULL,
+    generated_by_name varchar(100) NULL,
+    generated_at datetime(6) NOT NULL,
+    campus_name varchar(100) NOT NULL,
+    clazz_display_name varchar(120) NOT NULL,
+    term_id bigint NULL,
+    term_name varchar(100) NULL,
+    grade_level varchar(64) NULL,
+    calendar_digest varchar(64) NOT NULL,
+    source_digest varchar(64) NOT NULL,
+    payload json NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_attendance_class_report_ver (report_id, report_version),
+    KEY idx_attendance_class_report_ver_lookup (campus_id, clazz_id, attendance_month, report_version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- D5 班级月度考勤报表定时首跑记账
+CREATE TABLE IF NOT EXISTS t_attendance_report_schedule_run (
+    id bigint NOT NULL,
+    tenant_id bigint NOT NULL,
+    campus_id bigint NOT NULL,
+    clazz_id bigint NOT NULL,
+    attendance_month varchar(7) NOT NULL,
+    status varchar(24) NOT NULL,
+    report_version bigint NULL,
+    detail varchar(500) NULL,
+    attempted_at datetime(6) NOT NULL,
+    finished_at datetime(6) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_attendance_report_sched (campus_id, clazz_id, attendance_month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

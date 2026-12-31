@@ -32,31 +32,28 @@ class JpaAttendanceStorage(private val entityManager: EntityManager, private val
         ).setParameter("campus", campusId).setParameter("students", studentIds.distinct())
             .setParameter("from", from).setParameter("to", to).resultList.map { row ->
                 val audit = row[1] as DayAttendanceAuditEntity
-                AttendanceStoredDay((row[0] as DayAttendanceEntity).toAggregate(), audit.occurredAt, audit.eventPayload?.actorId, audit.eventPayload?.actorName)
+                AttendanceStoredDay((row[0] as DayAttendanceEntity).toAggregate(), audit.occurredAt, audit.eventPayload?.actorId, audit.eventPayload?.actorName, audit.id)
             }
     }
 
     override fun lockMonth(campusId: Long, studentId: Long, month: YearMonth): AttendanceMonthLock {
-        val probe = entityManager.createQuery(
+        val monthStr = month.toString()
+        fun selectForUpdate(): StudentAttendanceMonthEntity? = entityManager.createQuery(
             "select m from StudentAttendanceMonthEntity m where m.campusId=:campus and m.studentId=:student and m.month=:month",
             StudentAttendanceMonthEntity::class.java,
-        ).setParameter("campus", campusId).setParameter("student", studentId).setParameter("month", month.toString())
-            .resultList.singleOrNull()
-        if (probe == null) {
+        ).setParameter("campus", campusId).setParameter("student", studentId).setParameter("month", monthStr)
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE).resultList.singleOrNull()
+
+        val current = selectForUpdate() ?: run {
             // 缺行时先无 gap 锁建锚点；冲突路径保留既有 ID、锁状态和版本。
             entityManager.createNativeQuery(
                 "insert into t_attendance_student_month" +
-                    " (id,campus_id,student_id,attendance_month,locked,archive_version,opt_created_at,opt_modified_at,opt_version,opt_deleted)" +
-                    " values (:id,:campus,:student,:month,false,null,:now,:now,0,0) on duplicate key update id=id",
+                    " (id,campus_id,student_id,attendance_month,locked,archive_version,last_archive_version,opt_created_at,opt_modified_at,opt_version,opt_deleted)" +
+                    " values (:id,:campus,:student,:month,false,null,0,:now,:now,0,0) on duplicate key update id=id",
             ).setParameter("id", ids.nextId()).setParameter("campus", campusId).setParameter("student", studentId)
-                .setParameter("month", month.toString()).setParameter("now", System.currentTimeMillis()).executeUpdate()
+                .setParameter("month", monthStr).setParameter("now", System.currentTimeMillis()).executeUpdate()
+            requireNotNull(selectForUpdate())
         }
-        val current = entityManager.createQuery(
-            "select m from StudentAttendanceMonthEntity m where m.campusId=:campus and m.studentId=:student and m.month=:month",
-            StudentAttendanceMonthEntity::class.java,
-        ).setParameter("campus", campusId).setParameter("student", studentId).setParameter("month", month.toString())
-            .setLockMode(LockModeType.PESSIMISTIC_WRITE).singleResult
-        entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE)
         return AttendanceMonthLock(current.locked, current.archiveVersion)
     }
 

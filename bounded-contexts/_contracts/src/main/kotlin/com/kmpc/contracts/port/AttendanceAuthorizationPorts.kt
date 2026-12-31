@@ -22,6 +22,9 @@ fun interface AttendanceRolePermissionsPort {
 interface AttendanceClazzQueryPort {
     fun campusExists(campusId: Long): Boolean
     fun clazzesInCampus(campusId: Long): List<ClazzBrief>
+    fun campusName(campusId: Long): String? = null
+    fun termNames(termIds: Collection<Long>): Map<Long, String> = emptyMap()
+    fun campusIdsInTenant(): List<Long> = emptyList()
 }
 
 /** enrollment 供应永久调班来源，未留真实来源的旧数据不推断关系。 */

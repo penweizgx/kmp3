@@ -29,17 +29,37 @@ class StudentAttendanceMonthEntity : OptAuditedEntity() {
     @Column(name = "archive_version")
     var archiveVersion: Long? = null
         private set
+    @Column(name = "last_archive_version", nullable = false)
+    var lastArchiveVersion: Long = 0
+        private set
 
     fun create(id: Long, campusId: Long, studentId: Long, month: YearMonth) {
         this.id = id
         this.campusId = campusId
         this.studentId = studentId
         this.month = month.toString()
+        this.lastArchiveVersion = 0
     }
 
     fun lockArchive(version: Long) {
         require(version > 0 && !locked)
         archiveVersion = version
+        if (version > lastArchiveVersion) lastArchiveVersion = version
         locked = true
+    }
+
+    fun lockNextArchive(): Long {
+        check(!locked) { "学生月份已归档锁定" }
+        val next = lastArchiveVersion + 1
+        lastArchiveVersion = next
+        archiveVersion = next
+        locked = true
+        return next
+    }
+
+    fun unlock() {
+        check(locked) { "学生月份当前未锁定" }
+        locked = false
+        archiveVersion = null
     }
 }

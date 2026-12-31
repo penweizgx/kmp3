@@ -19,8 +19,9 @@ class AttendanceQueryAutoConfiguration {
         calendars: CalendarQueryPort,
         clazzes: ClazzQueryPort,
         storage: com.kmpc.attendance.application.port.AttendanceStorage,
+        archives: com.kmpc.attendance.application.archive.AttendanceArchivePort,
     ): com.kmpc.attendance.application.query.AttendanceQueryService =
-        com.kmpc.attendance.application.query.AttendanceQueryService(access, enrollment, calendars, clazzes, storage)
+        com.kmpc.attendance.application.query.AttendanceQueryService(access, enrollment, calendars, clazzes, storage, archives)
 
     @Bean
     fun attendanceDayController(
@@ -104,4 +105,60 @@ class AttendanceQueryAutoConfiguration {
         queries: com.kmpc.attendance.application.leave.LeaveQueryService,
         commands: com.kmpc.attendance.application.leave.LeaveCommandService,
     ): LeaveController = LeaveController(queries, commands)
+
+    @Bean
+    fun attendanceMonthQueries(
+        access: com.kmpc.attendance.application.query.AttendanceAccessGuard,
+        enrollment: AttendanceEnrollmentQueryPort,
+        calendars: CalendarQueryPort,
+        storage: com.kmpc.attendance.application.port.AttendanceStorage,
+        archives: com.kmpc.attendance.application.archive.AttendanceArchivePort,
+    ): com.kmpc.attendance.application.archive.AttendanceMonthQueryService =
+        com.kmpc.attendance.application.archive.AttendanceMonthQueryService(access, enrollment, calendars, storage, archives)
+
+    @Bean
+    fun attendanceArchiveCommands(
+        access: com.kmpc.attendance.application.query.AttendanceAccessGuard,
+        calendars: com.kmpc.contracts.port.AttendanceCalendarWritePort,
+        enrollment: com.kmpc.contracts.port.AttendanceEnrollmentWritePort,
+        clazzes: ClazzQueryPort,
+        storage: com.kmpc.attendance.application.port.AttendanceStorage,
+        archives: com.kmpc.attendance.application.archive.AttendanceArchivePort,
+        transactions: com.kmpc.attendance.application.port.AttendanceTransactions,
+        clock: java.time.Clock,
+    ): com.kmpc.attendance.application.archive.AttendanceArchiveCommandService =
+        com.kmpc.attendance.application.archive.AttendanceArchiveCommandService(
+            access, calendars, enrollment, clazzes, storage, archives, transactions, clock,
+        )
+
+    @Bean
+    fun attendanceMonthController(
+        queries: com.kmpc.attendance.application.archive.AttendanceMonthQueryService,
+        commands: com.kmpc.attendance.application.archive.AttendanceArchiveCommandService,
+    ): AttendanceMonthController = AttendanceMonthController(queries, commands)
+
+    @Bean
+    fun classAttendanceReportService(
+        access: com.kmpc.attendance.application.query.AttendanceAccessGuard,
+        calendars: CalendarQueryPort,
+        calendarWrites: com.kmpc.contracts.port.AttendanceCalendarWritePort,
+        enrollment: AttendanceEnrollmentQueryPort,
+        enrollmentWrites: com.kmpc.contracts.port.AttendanceEnrollmentWritePort,
+        clazzes: ClazzQueryPort,
+        campusClazzes: com.kmpc.contracts.port.AttendanceClazzQueryPort,
+        archives: com.kmpc.attendance.application.archive.AttendanceArchivePort,
+        reports: com.kmpc.attendance.application.report.ClassReportStoragePort,
+        transactions: com.kmpc.attendance.application.port.AttendanceTransactions,
+        clock: java.time.Clock,
+        businessDate: AttendanceBusinessDate,
+    ): com.kmpc.attendance.application.report.ClassAttendanceReportService =
+        com.kmpc.attendance.application.report.ClassAttendanceReportService(
+            access, calendars, calendarWrites, enrollment, enrollmentWrites, clazzes,
+            campusClazzes, archives, reports, transactions, clock, businessDate,
+        )
+
+    @Bean
+    fun classReportController(
+        reports: com.kmpc.attendance.application.report.ClassAttendanceReportService,
+    ): ClassReportController = ClassReportController(reports)
 }

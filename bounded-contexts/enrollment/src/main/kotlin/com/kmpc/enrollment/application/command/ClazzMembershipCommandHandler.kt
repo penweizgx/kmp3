@@ -36,6 +36,7 @@ open class ClazzMembershipCommandHandler(
     private val attendance: com.kmpc.contracts.port.TransferAttendanceGuardPort,
     private val idempotency: EnrollmentCommandIdempotencyStore = NoopEnrollmentCommandIdempotencyStore(),
     private val transfers: TransactionOperations = TransactionOperations.withoutTransaction(),
+    private val sourceRev: EnrollmentClazzSourceRevPort = EnrollmentClazzSourceRevPort.NOOP,
 ) : OutboxAwareHandler(outbox) {
 
     /**
@@ -78,6 +79,7 @@ open class ClazzMembershipCommandHandler(
             )
             requireClazzSession(clazz, cmd.validFrom)
 
+            if (cmd.membershipType.isPrimary) sourceRev.bumpClazzRevisions(listOf(cmd.clazzId))
             val student = students.lockForUpdate(cmd.studentId) ?: studentNotActive(cmd.studentId)
             // 已离校复用同一个 `50001`（契约见 `domain/membership/MembershipErrors.kt` 的
             // [studentNotActive] 与 `docs/API.md` §3.10 端点 49 守卫①）：
@@ -186,6 +188,9 @@ open class ClazzMembershipCommandHandler(
             )
             requireClazzSession(targetClazz, cmd.effectiveFrom)
 
+            if (sourceSnapshot.membershipType.isPrimary) {
+                sourceRev.bumpClazzRevisions(listOf(cmd.fromClazzId, cmd.toClazzId))
+            }
             students.lockForUpdate(cmd.studentId)
             val openSources = memberships.findOpenForUpdate(cmd.studentId, cmd.fromClazzId)
             requireMembershipRule(
@@ -310,6 +315,7 @@ open class ClazzMembershipCommandHandler(
         CampusContext.currentId()?.let { if (clazzes.campusOf(snapshot.clazzId) != it) membershipNotFound(cmd.membershipId) }
         if (!snapshot.isOpen) membershipAlreadyClosed(cmd.membershipId, snapshot.validTo)
 
+        if (snapshot.membershipType.isPrimary) sourceRev.bumpClazzRevisions(listOf(snapshot.clazzId))
         students.lockForUpdate(snapshot.studentId)
         val clazz = clazzes.clazzBriefs(listOf(snapshot.clazzId)).firstOrNull()
             ?: clazzNotAssignable(snapshot.clazzId)
@@ -401,6 +407,7 @@ open class ClazzMembershipCommandHandler(
                             validTo = expiredAt,
                         )
                     else -> {
+                        if (membership.membershipType.isPrimary) sourceRev.bumpClazzRevisions(listOf(membership.clazzId))
                         val locked = memberships.findByIdForUpdate(membership.membershipId)
                         if (locked == null || !locked.isOpen) {
                             skipped += SkippedMembership(membership.membershipId, "已被并发闭合，本次未写")

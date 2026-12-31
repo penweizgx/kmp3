@@ -22,6 +22,7 @@ open class AttendanceQueryService(
     private val calendars: CalendarQueryPort,
     private val clazzes: ClazzQueryPort,
     private val storage: AttendanceStorage,
+    private val archives: com.kmpc.attendance.application.archive.AttendanceArchivePort? = null,
 ) {
     open fun todayOverview(principal: AccountPrincipal, campusId: Long?): AttendanceTodayOverview {
         val scope = access.accessScope(principal, campusId)
@@ -68,13 +69,59 @@ open class AttendanceQueryService(
     open fun studentMonth(
         principal: AccountPrincipal, campusId: Long, studentId: Long, month: YearMonth, clazzId: Long?, archiveVersion: Long?,
     ): AttendanceStudentMonthView {
-        if (archiveVersion != null) throw BizException(ErrorCode.CAPABILITY_NOT_OPEN)
         val scope = access.requireStudentObject(principal, campusId, studentId, "attendance:student:read", month)
         val memberships = access.authorizedMemberships(principal, campusId, studentId, month, "attendance:student:read")
-        val calendar = calendar(campusId, month)
-        val names = clazzes.clazzBriefs(memberships.map { it.clazzId }.distinct()).associate { it.clazzId to it.displayName }
-        val facts = storage.days(campusId, listOf(studentId), month.atDay(1), month.atEndOfMonth()).associateBy { it.attendance.key.date }
         val lock = storage.monthLocks(campusId, listOf(studentId), month)[studentId] ?: AttendanceMonthLock(false, null)
+        val versionViews = archives?.listVersionSummaries(campusId, studentId, month, lock.archiveVersion).orEmpty().map {
+            AttendanceArchiveVersionView(it.archiveVersion, it.active, it.archivedBy, it.archivedByName, it.archivedAt, it.calendarDigest)
+        }
+        val names = clazzes.clazzBriefs(memberships.map { it.clazzId }.distinct()).associate { it.clazzId to it.displayName }
+        if (archiveVersion != null) {
+            val archivePort = archives ?: throw BizException(ErrorCode.CAPABILITY_NOT_OPEN)
+            val snapshot = archivePort.findSnapshot(campusId, studentId, month, archiveVersion)
+                ?: throw BizException(ErrorCode.ATTENDANCE_OBJECT_NOT_FOUND)
+            val allowedClazzIds = memberships.map { it.clazzId }.toSet()
+            val allowedDays = snapshot.payload.days.filter { day ->
+                scope.scope == AttendanceAccessScopeType.CAMPUS ||
+                    (day.clazzId in allowedClazzIds && memberships.any { it.clazzId == day.clazzId && day.date in it.effectiveFrom..it.effectiveTo })
+            }.sortedBy { it.date }
+            val snapNames = names + allowedDays.associate { it.clazzId to it.clazzName }
+            val dayViews = allowedDays.map { d ->
+                val dayStatus = when {
+                    !d.attendanceDay -> AttendanceDayStatus.NON_ATTENDANCE_DAY
+                    d.result != null -> AttendanceDayStatus.valueOf(d.result)
+                    else -> AttendanceDayStatus.UNHANDLED_ABSENCE
+                }
+                val recognition = d.result?.let { r ->
+                    AttendanceRecognitionView(
+                        attendanceId = 0L, version = snapshot.archiveVersion,
+                        result = com.kmpc.attendance.domain.recognition.DayAttendanceResult.valueOf(r),
+                        remark = d.remark, leaveRecordId = d.leaveRecordId, leaveApplicationId = d.leaveApplicationId,
+                        recognizedAt = d.recognizedAt, actorId = d.actorId, actorName = d.actorName,
+                    )
+                }
+                AttendanceStudentDayView(
+                    date = d.date, clazzId = d.clazzId, clazzName = snapNames[d.clazzId] ?: d.clazzName,
+                    calendarDay = AttendanceCalendarDayView(d.date, com.kmpc.contracts.vo.DayType.valueOf(d.calendarDayType), null, d.attendanceDay),
+                    status = dayStatus, recognition = recognition, monthLock = AttendanceMonthLock(true, snapshot.archiveVersion),
+                    actions = emptyList(),
+                )
+            }
+            val expected = dayViews.count { it.calendarDay.attendanceDay }
+            val present = dayViews.count { it.status == AttendanceDayStatus.PRESENT }
+            val leave = dayViews.count { it.status == AttendanceDayStatus.ON_LEAVE }
+            return AttendanceStudentMonthView(
+                campusId, studentId, memberships.firstOrNull()?.studentName, month, scope.today, "ARCHIVE_SNAPSHOT",
+                memberships.map { AttendanceAuthorizedRange(it.membershipId, it.clazzId, snapNames[it.clazzId] ?: it.clazzId.toString(), it.effectiveFrom, it.effectiveTo) },
+                AttendanceStudentSummary(
+                    expected, present, leave, 0, 0,
+                    if (expected == 0) null else BigDecimal(present * 100).divide(BigDecimal(expected), 2, RoundingMode.HALF_UP),
+                ),
+                dayViews, lock, snapshot.archiveVersion, versionViews,
+            )
+        }
+        val calendar = calendar(campusId, month)
+        val facts = storage.days(campusId, listOf(studentId), month.atDay(1), month.atEndOfMonth()).associateBy { it.attendance.key.date }
         val permissions = permissions(principal, campusId, "attendance:student:read")
         val days = memberships.flatMap { membership ->
             membership.effectiveFrom.datesUntil(membership.effectiveTo.plusDays(1)).toList().map { date ->
@@ -90,7 +137,8 @@ open class AttendanceQueryService(
             memberships.map { AttendanceAuthorizedRange(it.membershipId, it.clazzId, checkNotNull(names[it.clazzId]), it.effectiveFrom, it.effectiveTo) },
             AttendanceStudentSummary(expected, present, days.count { it.status == AttendanceDayStatus.ON_LEAVE },
                 days.count { it.status == AttendanceDayStatus.PENDING_SIGN_IN }, days.count { it.status == AttendanceDayStatus.UNHANDLED_ABSENCE },
-                if (expected == 0) null else BigDecimal(present * 100).divide(BigDecimal(expected), 2, RoundingMode.HALF_UP)), days)
+                if (expected == 0) null else BigDecimal(present * 100).divide(BigDecimal(expected), 2, RoundingMode.HALF_UP)),
+            days, lock, null, versionViews)
     }
 
     open fun history(
