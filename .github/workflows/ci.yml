@@ -181,10 +181,8 @@ jobs:
           # 同时它顺带验证了一件事：**缺少密钥时应用确实会拒绝启动**。
           export KMPC_IDENTITY_JWT_SECRET="$(head -c 48 /dev/urandom | base64)"
 
-          # Phase 0.7~3 的 mock 前沿开关（见 src/main/resources/application.properties 的说明）：
-          # 供应方 staffing/enrollment 属 Phase 3，默认不装配 ⇒ 应用启动即失败。
-          # 冒烟环境显式打开；**生产禁止**。这是"缺口响亮可见"的代价：必须有人明确写下来。
-          java -jar "$JAR" --server.port=18080 --kmpc.org.suppliers.permissive-enrollment=true > /tmp/app.log 2>&1 &
+          # enrollment 已提供真实的 EnrollmentPort Bean（不再需要 permissive-enrollment 兜底开关）。
+          java -jar "$JAR" --server.port=18080 > /tmp/app.log 2>&1 &
           APP_PID=$!
 
           healthy=0
