@@ -141,9 +141,13 @@ class DatabaseIsolationOnboardingIT {
         val tenantDatabase = "kmp_tenant_$tenantId"
         val platformTables = tables(primaryUrl, PLATFORM_DB)
         val tenantTables = tables(url, tenantDatabase)
-        assertTrue("p_employee_account_link" in platformTables && platformTables.all { it.startsWith("p_") }, platformTables.toString())
-        assertTrue(setOf("t_employee", "t_org_node", "t_seq_counter", "t_outbox_event").all { it in tenantTables })
-        assertTrue(tenantTables.all { it.startsWith("t_") && !it.endsWith("_$tenantId") }, tenantTables.toString())
+        assertTrue("flyway_schema_history" in platformTables, platformTables.toString())
+        assertTrue("flyway_schema_history" in tenantTables, tenantTables.toString())
+        val platformBusinessTables = platformTables.filterNot { it == "flyway_schema_history" }
+        val tenantBusinessTables = tenantTables.filterNot { it == "flyway_schema_history" }
+        assertTrue("p_employee_account_link" in platformBusinessTables && platformBusinessTables.all { it.startsWith("p_") }, platformTables.toString())
+        assertTrue(setOf("t_employee", "t_org_node", "t_seq_counter", "t_outbox_event").all { it in tenantBusinessTables })
+        assertTrue(tenantBusinessTables.all { it.startsWith("t_") && !it.endsWith("_$tenantId") }, tenantTables.toString())
         connect(url).use { connection ->
             connection.catalog = tenantDatabase
             connection.createStatement().use { statement ->
