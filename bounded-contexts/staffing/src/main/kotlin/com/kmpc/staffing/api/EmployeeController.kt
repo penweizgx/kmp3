@@ -64,7 +64,7 @@ open class EmployeeController(
     }
 
     /**
-     * 员工列表（筛选条件 `unitId`/`status`/`keyword` 均下推 SQL，服务端分页与白名单排序）。
+     * 员工列表（筛选条件 `unitId`/`status`/`keyword`/`activeTeacherOnly` 均下推 SQL，服务端分页与白名单排序）。
      * 越界页返回 `200` 与空 `items` 及真实 `total`；关键字仅匹配姓名、完整手机号与工号。
      * 契约与 SQL 计数见 `docs/backend/design-notes/staffing.md` 及 `docs/backend/api/staffing.md`。
      */
@@ -74,6 +74,7 @@ open class EmployeeController(
         @RequestParam(required = false) unitId: Long?,
         @RequestParam(required = false) status: EmployeeStatus?,
         @RequestParam(required = false) keyword: String?,
+        @RequestParam(required = false) activeTeacherOnly: Boolean?,
         @RequestParam(required = false) page: Int?,
         @RequestParam(required = false) size: Int?,
         @RequestParam(required = false) sort: List<String> = emptyList(),
@@ -85,6 +86,7 @@ open class EmployeeController(
                 // 解析（trim / 空转不过滤 / 超长拒绝 / LIKE 转义）在**边界**完成一次：
                 // 传下去的是"已经能直接拼进 where 的模式串"，count 与列表不可能各算一套。
                 keyword = EmployeeListKeyword.parse(keyword),
+                activeTeacherOnly = activeTeacherOnly ?: false,
             ),
             request = EmployeePageRequest(page ?: 1, size ?: 20, sort),
         )

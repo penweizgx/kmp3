@@ -17,6 +17,7 @@ import com.kmpc.staffing.application.command.EmployeeAccountLinkHandler
 import com.kmpc.staffing.application.command.EmployeeCommandHandler
 import com.kmpc.staffing.application.command.LinkEmployeeAccountCmd
 import com.kmpc.staffing.application.command.OnboardEmployeeCmd
+import com.kmpc.staffing.application.command.ReleaseTeachingCmd
 import com.kmpc.staffing.application.command.ResignEmployeeCmd
 import com.kmpc.staffing.application.query.EmployeePageRequest
 import com.kmpc.staffing.application.query.EmployeeQueryService
@@ -505,6 +506,126 @@ class EmployeeListKeywordIT {
         listOf("t_employee_department", "t_employee_teaching", "t_employee_role").forEach { template ->
             val collection = recorder.statements.filter { it.isCollectionOf("${template}_$tenantA") }
             assertEquals(1, collection.single().rows, "$template 在第 2 页应只取 1 行：${collection.single().sql}")
+        }
+    }
+
+    // ── ⑦ 在任教师筛选（activeTeacherOnly） ────────────────────────────────────
+
+    @Test
+    fun `activeTeacherOnly 只命中存在开放任教段的员工，不重复且排除已结束-未任教-已注销`() {
+        val openTeacher = onboard("张老师", campusA, departmentA)
+        val multiOpenTeacher = onboard("李双班", campusA, departmentA)
+        val endedOnlyTeacher = onboard("王历史", campusA, departmentA)
+        val noTeachingEmployee = onboard("赵行政", campusA, departmentA)
+        val resignedTeacher = onboard("钱离职", campusA, departmentA)
+        val otherCampusTeacher = onboard("孙东校", campusB, departmentB)
+
+        val clazzB = TestNodeIds.subNodeId(campusB, 2)
+        clazzes.putClazz(clazzB, campusB, name = "二年一班", displayName = "二年级·二年一班", clazzType = ClazzType.PROMOTION)
+
+        TenantContext.runWith(tenantA) {
+            // 开放任教段
+            employeeCommands.handle(
+                AssignTeachingCmd(openTeacher, clazzA, TeachingType.TEACHER, LocalDate.of(2026, 9, 1)),
+            )
+            // 多段开放任教 + 一段已结束：EXISTS 不得产生重复行
+            employeeCommands.handle(
+                AssignTeachingCmd(multiOpenTeacher, clazzA, TeachingType.HEAD_TEACHER, LocalDate.of(2026, 8, 1)),
+            )
+            employeeCommands.handle(
+                ReleaseTeachingCmd(multiOpenTeacher, clazzA, TeachingType.HEAD_TEACHER, LocalDate.of(2026, 8, 20)),
+            )
+            employeeCommands.handle(
+                AssignTeachingCmd(multiOpenTeacher, clazzA, TeachingType.TEACHER, LocalDate.of(2026, 9, 1)),
+            )
+            employeeCommands.handle(
+                AssignTeachingCmd(multiOpenTeacher, clazzA, TeachingType.LIFE_TEACHER, LocalDate.of(2026, 9, 1)),
+            )
+            // 仅已结束历史任教段
+            employeeCommands.handle(
+                AssignTeachingCmd(endedOnlyTeacher, clazzA, TeachingType.TEACHER, LocalDate.of(2026, 8, 1)),
+            )
+            employeeCommands.handle(
+                ReleaseTeachingCmd(endedOnlyTeacher, clazzA, TeachingType.TEACHER, LocalDate.of(2026, 8, 31)),
+            )
+            // 曾任教后注销：resign 级联截断开放段
+            employeeCommands.handle(
+                AssignTeachingCmd(resignedTeacher, clazzA, TeachingType.TEACHER, LocalDate.of(2026, 8, 1)),
+            )
+            employeeCommands.handle(ResignEmployeeCmd(resignedTeacher, "测试离职"))
+            // 东校开放任教
+            employeeCommands.handle(
+                AssignTeachingCmd(otherCampusTeacher, clazzB, TeachingType.TEACHER, LocalDate.of(2026, 9, 1)),
+            )
+        }
+
+        // ① 仅 activeTeacherOnly=true：命中 3 人，不重不漏，排除已结束/无任教/已注销
+        val activeOnly = EmployeeListFilter(activeTeacherOnly = true)
+        val expected = listOf(openTeacher, multiOpenTeacher, otherCampusTeacher).sorted()
+        assertEquals(expected, allWindowIds(activeOnly, size = 2), "分页窗口应完整切完且无重复")
+        assertEquals(3L, pageOf(activeOnly, size = 2).total, "total 应为筛选后的 3 人")
+        assertEquals(2, pageOf(activeOnly, size = 2).totalPages)
+
+        // 验证 endedOnlyTeacher / noTeachingEmployee / resignedTeacher 均未出现
+        val activeIds = allWindowIds(activeOnly, size = 20)
+        assertTrue(endedOnlyTeacher !in activeIds, "仅有历史已结束任教段的员工不得命中")
+        assertTrue(noTeachingEmployee !in activeIds, "无任教段的员工不得命中")
+        assertTrue(resignedTeacher !in activeIds, "已注销员工不得命中")
+
+        // ② 缺省与 activeTeacherOnly=false：返回全部 6 人
+        assertEquals(6L, pageOf(EmployeeListFilter(activeTeacherOnly = false)).total)
+
+        // ③ 组合 unitId / status / keyword（AND 语义）
+        val unitAAndTeacher = EmployeeListFilter(unitId = campusA, activeTeacherOnly = true)
+        assertEquals(listOf(openTeacher, multiOpenTeacher).sorted(), allWindowIds(unitAAndTeacher, size = 1))
+        assertEquals(2L, pageOf(unitAAndTeacher).total)
+
+        val statusActiveAndTeacher = EmployeeListFilter(status = EmployeeStatus.ACTIVE, activeTeacherOnly = true)
+        assertEquals(expected, allWindowIds(statusActiveAndTeacher, size = 2))
+        assertEquals(0L, pageOf(EmployeeListFilter(status = EmployeeStatus.RESIGNED, activeTeacherOnly = true)).total)
+
+        val keywordAndTeacher = EmployeeListFilter(
+            unitId = campusA,
+            status = EmployeeStatus.ACTIVE,
+            keyword = EmployeeListKeyword.parse("张"),
+            activeTeacherOnly = true,
+        )
+        assertEquals(listOf(openTeacher), allWindowIds(keywordAndTeacher, size = 10))
+        assertEquals(1L, pageOf(keywordAndTeacher).total)
+
+        // ④ HTTP 端点参数接线 + SQL EXISTS 证据（count 与本页 id 两条语句均含 exists）
+        val recorder = sqlRowCounting.recorder
+        assertNotNull(recorder, "SqlRowCountPostProcessor 没有包装 dataSource")
+        recorder.clear()
+
+        TenantContext.runWith(tenantA) {
+            mockMvc.get("/api/staffing/employees") {
+                param("activeTeacherOnly", "true")
+                param("unitId", campusA.toString())
+                param("page", "1")
+                param("size", "1")
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.data.total") { value("2") }
+                jsonPath("$.data.totalPages") { value(2) }
+                jsonPath("$.data.items.length()") { value(1) }
+                jsonPath("$.data.items[0].employeeId") { value(openTeacher.toString()) }
+            }
+        }
+
+        val existsStatements = recorder.statements.filter {
+            it.outerTable == "t_employee_$tenantA" && it.sql.lowercase().contains("exists")
+        }
+        assertEquals(2, existsStatements.size, "count 与本页 id 两条 SQL 必须共用 whereOf 中的 exists 子查询")
+        existsStatements.forEach { statement ->
+            assertTrue(
+                statement.sql.lowercase().contains("t_employee_teaching_$tenantA"),
+                "exists 子查询应命中本租户任教分表：${statement.sql}",
+            )
+            assertTrue(
+                statement.sql.lowercase().contains("end_date is null"),
+                "exists 子查询应限定开放任教段 end_date is null：${statement.sql}",
+            )
         }
     }
 

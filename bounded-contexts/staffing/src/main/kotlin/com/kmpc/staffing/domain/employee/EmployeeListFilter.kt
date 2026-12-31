@@ -9,6 +9,7 @@ data class EmployeeListFilter(
     val unitId: Long? = null,
     val status: EmployeeStatus? = null,
     val keyword: EmployeeListKeyword? = null,
+    val activeTeacherOnly: Boolean = false,
 )
 
 /**

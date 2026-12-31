@@ -163,6 +163,13 @@ class JpaEmployeeRepository(
             matched += "cast(e.id as string) like :keywordLike escape '$LIKE_ESCAPE_CHAR'"
             conditions += "(${matched.joinToString(" or ")})"
         }
+        if (filter.activeTeacherOnly) {
+            // 与 findByOpenTeaching / findOpenTeachingRows 同一口径：存在开放任教段（end_date IS NULL）；
+            // 用 exists 子查询避免多段任教产生重复行，软删宿主由实体基类 @SQLRestriction("opt_deleted = 0") 自动过滤，
+            // 注销时已级联截断/移除全部开放段。
+            conditions += "exists (select 1 from EmployeeEntity e2 join e2.teachings t " +
+                "where e2 = e and t.endDate is null)"
+        }
         return Where(
             jpql = if (conditions.isEmpty()) "" else " where ${conditions.joinToString(" and ")}",
             bind = { parameters.forEach { (name, value) -> setParameter(name, value) } },
