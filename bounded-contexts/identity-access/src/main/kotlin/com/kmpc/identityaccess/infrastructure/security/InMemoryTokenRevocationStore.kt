@@ -3,6 +3,7 @@ package com.kmpc.identityaccess.infrastructure.security
 import com.kmpc.identityaccess.application.port.TokenRevocationPort
 import org.slf4j.LoggerFactory
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
@@ -35,6 +36,9 @@ class InMemoryTokenRevocationStore(
     /** jti → 该令牌的过期时刻（到期即可丢弃记录）。 */
     private val revoked = ConcurrentHashMap<String, Instant>()
 
+    /** accountId → 账号级吊销基准与过期时刻。 */
+    private val accountRevocations = ConcurrentHashMap<Long, AccountRevocation>()
+
     init {
         log.warn(
             "identity-access 的刷新令牌吊销集使用**进程内**实现（kmpc.identity.revocation.store=in-memory）：" +
@@ -61,11 +65,51 @@ class InMemoryTokenRevocationStore(
         return true
     }
 
-    /** 当前记录数（测试与运维观测用）。 */
+    override fun revokeAllForAccount(accountId: Long, revokedAt: Instant, ttl: Duration) {
+        val now = Instant.now(clock)
+        val expiresAt = revokedAt.plus(ttl)
+        if (!now.isBefore(expiresAt)) return
+        purgeExpired()
+        accountRevocations.compute(accountId) { _, existing ->
+            if (existing != null && now.isBefore(existing.expiresAt) && existing.revokedAt.isAfter(revokedAt)) {
+                AccountRevocation(
+                    revokedAt = existing.revokedAt,
+                    expiresAt = maxOf(existing.expiresAt, expiresAt),
+                )
+            } else {
+                val mergedExpiresAt = if (existing != null && now.isBefore(existing.expiresAt)) {
+                    maxOf(existing.expiresAt, expiresAt)
+                } else {
+                    expiresAt
+                }
+                AccountRevocation(revokedAt = revokedAt, expiresAt = mergedExpiresAt)
+            }
+        }
+    }
+
+    override fun revokedBefore(accountId: Long): Instant? {
+        val entry = accountRevocations[accountId] ?: return null
+        if (!Instant.now(clock).isBefore(entry.expiresAt)) {
+            accountRevocations.remove(accountId, entry)
+            return null
+        }
+        return entry.revokedAt
+    }
+
+    /** 当前 jti 记录数（测试与运维观测用）。 */
     fun size(): Int = revoked.size
+
+    /** 当前账号级吊销记录数（测试与运维观测用）。 */
+    fun accountRevocationSize(): Int = accountRevocations.size
 
     private fun purgeExpired() {
         val now = Instant.now(clock)
         revoked.entries.removeIf { !now.isBefore(it.value) }
+        accountRevocations.entries.removeIf { !now.isBefore(it.value.expiresAt) }
     }
+
+    private data class AccountRevocation(
+        val revokedAt: Instant,
+        val expiresAt: Instant,
+    )
 }

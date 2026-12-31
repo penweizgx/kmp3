@@ -22,6 +22,17 @@ interface UserAccountRepository {
     fun findByPhone(phone: String): UserAccount?
 
     /**
+     * 分页查询账号列表（平台级查询）。
+     *
+     * @param keyword 可选关键词（匹配手机号或邮箱，大小写不敏感）
+     * @param disabled 可选禁用状态筛选（null = 不限）
+     * @param offset 跳过条数（>= 0）
+     * @param limit 单页最大条数（> 0）
+     * @return 当前页账号列表与满足条件的总条数
+     */
+    fun findPage(keyword: String? = null, disabled: Boolean? = null, offset: Int, limit: Int): Pair<List<UserAccount>, Long>
+
+    /**
      * 保存聚合（新增或更新）并**立即 flush**。
      *
      * flush 是端口契约的一部分，不是实现细节：`p_account.phone` 的唯一索引是"手机号全局唯一"的

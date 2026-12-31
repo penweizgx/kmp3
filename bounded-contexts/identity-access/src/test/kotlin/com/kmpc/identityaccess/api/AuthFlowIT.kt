@@ -262,10 +262,11 @@ class AuthFlowIT : IdentityAccessTestBase() {
         assertEquals(400, login.status, login.contentAsString)
         assertEquals(ErrorCode.AUTHENTICATION_FAILED.code, read(login, "$.code"))
 
-        // 刷新路径也要复查账号状态（否则禁用只挡得住"新登录"，已有会话仍能续期）
+        // Phase 4.5 起，禁用账号会在事务提交后立即写入账号级刷新令牌吊销时刻，
+        // 因此刷新请求在 Verify 阶段即以 INVALID_REFRESH_TOKEN（10007）拒绝，重新启用后旧令牌仍不可用。
         val refresh = postJson("/api/auth/refresh", """{"refreshToken":"$refreshToken"}""")
         assertEquals(400, refresh.status, refresh.contentAsString)
-        assertEquals(ErrorCode.AUTHENTICATION_FAILED.code, read(refresh, "$.code"))
+        assertEquals(ErrorCode.INVALID_REFRESH_TOKEN.code, read(refresh, "$.code"))
     }
 
     @Test

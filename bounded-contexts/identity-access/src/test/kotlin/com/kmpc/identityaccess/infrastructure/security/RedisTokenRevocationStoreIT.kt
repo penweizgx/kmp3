@@ -138,6 +138,21 @@ class RedisTokenRevocationStoreIT {
         assertFalse(inMemory.isRevoked(jtis.last()), "未吊销项在进程内实现里也必须为假")
     }
 
+    @Test
+    fun `账号级吊销在 Redis 上保持毫秒精度 单调性与 TTL`() {
+        val accountId = 900001L + (System.nanoTime() and 0xFFFF)
+        val key = RedisTokenRevocationStore.accountRevocationKey(keyPrefix, accountId).also { writtenKeys += it }
+        val earlier = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+        val later = earlier.plusMillis(250)
+
+        store.revokeAllForAccount(accountId, later, java.time.Duration.ofSeconds(60))
+        store.revokeAllForAccount(accountId, earlier, java.time.Duration.ofSeconds(30))
+
+        assertEquals(later, store.revokedBefore(accountId), "较早时间戳不得覆盖较晚时间戳")
+        val ttl = admin.sync().ttl(key)
+        assertTrue(ttl in 55..60, "TTL 应保持为较长的 60 秒区间，实际 $ttl")
+    }
+
     private fun revocationKey(jwtId: String): String =
         RedisTokenRevocationStore.revocationKey(keyPrefix, jwtId).also { writtenKeys += it }
 

@@ -4,12 +4,14 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 吊销集的纯单测：进程内实现的行为 + Redis 实现的键/TTL 计算（Redis I/O 本机无法覆盖）。 */
+/** 吊销集的纯单测：进程内实现的行为 + Redis 实现的键/编码/TTL 计算（Redis I/O 由 IT 覆盖）。 */
 class TokenRevocationStoreTest {
 
     private val now = Instant.parse("2026-09-16T08:00:00Z")
@@ -54,10 +56,72 @@ class TokenRevocationStoreTest {
     }
 
     @Test
-    fun `Redis 键名带前缀`() {
+    fun `账号级吊销记录相互隔离且保持单调不回退`() {
+        val store = storeAt()
+        assertNull(store.revokedBefore(1001L))
+
+        val first = now.plusMillis(200)
+        val later = now.plusMillis(800)
+        store.revokeAllForAccount(1001L, later, Duration.ofDays(14))
+        store.revokeAllForAccount(1001L, first, Duration.ofDays(14))
+
+        assertEquals(later, store.revokedBefore(1001L), "较早时间戳不得覆盖较晚的吊销基准")
+        assertNull(store.revokedBefore(1002L), "账号级吊销不得影响其他账号")
+        assertFalse(store.isRevoked("1001"), "账号级吊销与 jti 键空间互不干扰")
+        assertEquals(1, store.accountRevocationSize())
+    }
+
+    @Test
+    fun `账号级吊销过期后自动失效且已过期请求不落记录`() {
+        val current = AtomicReference(now)
+        val clock = object : Clock() {
+            override fun getZone(): ZoneOffset = ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId?): Clock = this
+            override fun instant(): Instant = current.get()
+        }
+        val store = InMemoryTokenRevocationStore(clock)
+
+        store.revokeAllForAccount(1001L, now.minusSeconds(120), Duration.ofSeconds(60))
+        assertNull(store.revokedBefore(1001L))
+        assertEquals(0, store.accountRevocationSize())
+
+        store.revokeAllForAccount(1001L, now, Duration.ofSeconds(30))
+        assertEquals(now, store.revokedBefore(1001L))
+        assertEquals(1, store.accountRevocationSize())
+
+        current.set(now.plusSeconds(30))
+        assertNull(store.revokedBefore(1001L))
+        assertEquals(0, store.accountRevocationSize())
+    }
+
+    @Test
+    fun `Redis 键名带前缀且账号级键与 jti 键空间隔离`() {
         val prefix = RedisTokenRevocationStore.DEFAULT_KEY_PREFIX
         assertEquals("${prefix}jti-1", RedisTokenRevocationStore.revocationKey(prefix, "jti-1"))
         assertEquals("custom:jti-1", RedisTokenRevocationStore.revocationKey("custom:", "jti-1"))
+        assertEquals(
+            "${prefix}account:1001",
+            RedisTokenRevocationStore.accountRevocationKey(prefix, 1001L),
+        )
+        assertEquals(
+            "custom:account:1001",
+            RedisTokenRevocationStore.accountRevocationKey("custom:", 1001L),
+        )
+    }
+
+    @Test
+    fun `Redis 账号级吊销时间戳保留毫秒精度且单调判定正确`() {
+        val instant = Instant.parse("2026-09-16T08:00:00.456Z")
+        val encoded = RedisTokenRevocationStore.encodeRevokedAt(instant)
+        assertEquals(instant.toEpochMilli().toString(), encoded)
+        assertEquals(instant, RedisTokenRevocationStore.decodeRevokedAt(encoded))
+        assertNull(RedisTokenRevocationStore.decodeRevokedAt(null))
+        assertNull(RedisTokenRevocationStore.decodeRevokedAt("not-a-number"))
+
+        assertTrue(RedisTokenRevocationStore.shouldReplaceRevocationTimestamp(null, 1000L))
+        assertTrue(RedisTokenRevocationStore.shouldReplaceRevocationTimestamp(1000L, 1000L))
+        assertTrue(RedisTokenRevocationStore.shouldReplaceRevocationTimestamp(1000L, 1001L))
+        assertFalse(RedisTokenRevocationStore.shouldReplaceRevocationTimestamp(1001L, 1000L))
     }
 
     @Test

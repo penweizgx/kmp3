@@ -162,7 +162,7 @@ object ResourceTreeRules {
  *
  * - **租户层那一支**（`identity.*`）：`identity:role:read` / `identity:role:manage` 已于
  *   S2 接线（`RoleController` 的读写端点）；`identity:account:read` / `identity:account:manage`
- *   仍在等 Phase 4.5 的账号管理端点，因此显式留在 [PENDING_WIRING] 里——**不假装它们已经能用**。
+ *   已于 Phase 4.5 接线（`AccountController` 的查询与启禁用端点），因此 [PENDING_WIRING] 已清空。
  * - **平台层那一支**（`platform.*`，见 [PLATFORM_ALL]）：本轮随平台管理员一起交付，
  *   六个码全部接线（platform-tenant 的两个 Controller），因此**不在** [PENDING_WIRING] 里。
  *
@@ -373,12 +373,11 @@ object ResourceCatalog {
      * 按守卫自己的口径（"已经接线的码不得留在本清单里"），接线即删除——
      * 留着会让"哪些码还不能用"这个问题的答案变成错的。
      *
-     * 剩下两条（账号读/账号维护）仍在等 Phase 4.5 的账号管理端点。
-     * `identity:role:read` **不在**这份清单里：它被 `GET /api/identity/resources`
-     * 与新增的三个角色读端点消费。
+     * ## 2026-12-30（Phase 4.5）移除了 `identity:account:read` / `identity:account:manage`
+     *
+     * 两个码现已由 `AccountController`（`/api/identity/accounts` 下的查询与启用/禁用端点）消费，
+     * 按守卫口径接线即移出——本上下文已无待接线权限码。
+     * `identity:role:read` 被 `GET /api/identity/resources` 与角色读端点消费。
      */
-    val PENDING_WIRING: Set<String> = setOf(
-        "identity:account:read",
-        "identity:account:manage",
-    )
+    val PENDING_WIRING: Set<String> = emptySet()
 }

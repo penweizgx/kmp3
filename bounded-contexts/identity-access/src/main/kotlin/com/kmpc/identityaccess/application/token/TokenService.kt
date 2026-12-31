@@ -31,9 +31,12 @@ import java.util.UUID
  * ## 本阶段刻意不做
  *
  * - 访问令牌不查吊销集（R4 明确接受 ≤15 分钟窗口；否则退化成 AD-6 所否决的"每请求查库"）；
- * - 无 RSA/JWKS 密钥轮换（HS256 单密钥 + 配置提供，见 Phase 5 的密钥管理议题）；
- * - 无"账号级刷新令牌批量吊销"（E2/E5 的订阅方动作，属 Phase 4 读模型订阅者；
- *   本阶段"禁用即时拒绝"由认证时的账号态检查承担，见 `AuthenticateService`）。
+ * - 无 RSA/JWKS 密钥轮换（HS256 单密钥 + 配置提供，见 Phase 5 的密钥管理议题）。
+ *
+ * 账号禁用与改密会调用 [revokeAllForAccount] 写入账号级吊销时间戳；
+ * 校验刷新令牌时，凡 `iat <= revokedBefore(accountId)` 一律拒绝。
+ * 由于 JWT `iat` 为秒级整数，禁用/改密同一秒内重新登录签发的令牌在跨入下一秒前也会被拒绝
+ * （优先保证旧令牌必被拦截，最多 ≤1 秒窗口）。
  */
 class TokenService(
     private val codec: JwtCodec,
@@ -79,7 +82,23 @@ class TokenService(
         if (revocation.isRevoked(claims.jwtId)) {
             throw InvalidTokenException("刷新令牌已被吊销（已登出或已被轮换）")
         }
+        val accountId = claims.subject.toLongOrNull()
+        if (accountId != null) {
+            val revokedBefore = revocation.revokedBefore(accountId)
+            if (revokedBefore != null && !claims.issuedAt.isAfter(revokedBefore)) {
+                throw InvalidTokenException("刷新令牌已被吊销（账号状态或凭据已变更）")
+            }
+        }
         return claims
+    }
+
+    /**
+     * 吊销指定账号在 [revokedAt]（含）之前签发的全部刷新令牌。
+     *
+     * 记录 TTL 等于 [ttl.refresh]：超过该时长后此前签发的刷新令牌均已自然过期。
+     */
+    fun revokeAllForAccount(accountId: Long, revokedAt: Instant = Instant.now(clock)) {
+        revocation.revokeAllForAccount(accountId, revokedAt, ttl.refresh)
     }
 
     /**

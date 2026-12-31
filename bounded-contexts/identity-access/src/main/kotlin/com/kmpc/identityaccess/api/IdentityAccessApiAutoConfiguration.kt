@@ -1,6 +1,7 @@
 package com.kmpc.identityaccess.api
 
 import com.kmpc.contracts.port.PlatformOperatorDirectoryPort
+import com.kmpc.identityaccess.application.account.ChangeAccountStatusHandler
 import com.kmpc.identityaccess.application.account.RegisterAccountHandler
 import com.kmpc.identityaccess.application.auth.AuthenticateService
 import com.kmpc.identityaccess.application.auth.WorkspaceQueryService
@@ -13,6 +14,7 @@ import com.kmpc.identityaccess.application.query.RoleTemplateAdminQueryService
 import com.kmpc.identityaccess.application.query.RoleTemplateQueryService
 import com.kmpc.identityaccess.application.role.AdoptRoleTemplateHandler
 import com.kmpc.identityaccess.application.role.ChangeRoleResourcesHandler
+import com.kmpc.identityaccess.application.role.DefineRoleHandler
 import com.kmpc.identityaccess.application.role.DefineRoleTemplateHandler
 import com.kmpc.identityaccess.application.role.MigrateTenantRolesToTemplatesHandler
 import com.kmpc.identityaccess.application.role.RestoreTenantRoleToTemplateHandler
@@ -95,10 +97,20 @@ class IdentityAccessApiAutoConfiguration {
         resources = resources,
     )
 
+    @Bean
+    @ConditionalOnMissingBean
+    fun identityAccountController(
+        accounts: AccountQueryService,
+        changeAccountStatus: ChangeAccountStatusHandler,
+    ): AccountController = AccountController(
+        accounts = accounts,
+        changeAccountStatus = changeAccountStatus,
+    )
+
     /**
-     * 角色模板与租户角色端点（2026-10-03，S2）。
+     * 角色模板与租户角色端点（2026-10-03，S2；2026-12-30 Phase 4.5 补自建角色写端点）。
      *
-     * 7 个依赖全部来自 application 层（两个读服务 + 五个命令处理器）：
+     * 8 个依赖全部来自 application 层（两个读服务 + 六个命令处理器）：
      * **api 层不认识任何基础设施类**，这让"控制器里有没有偷偷绕过应用层"这类问题
      * 在类型系统与 ArchUnit 两层都无处藏身。
      */
@@ -108,6 +120,7 @@ class IdentityAccessApiAutoConfiguration {
         templates: RoleTemplateQueryService,
         roles: RoleCatalogQueryService,
         adoptRoleTemplate: AdoptRoleTemplateHandler,
+        defineRole: DefineRoleHandler,
         changeRoleResources: ChangeRoleResourcesHandler,
         restoreToTemplate: RestoreTenantRoleToTemplateHandler,
         retireRole: RetireRoleHandler,
@@ -116,6 +129,7 @@ class IdentityAccessApiAutoConfiguration {
         templates = templates,
         roles = roles,
         adoptRoleTemplate = adoptRoleTemplate,
+        defineRole = defineRole,
         changeRoleResources = changeRoleResources,
         restoreToTemplate = restoreToTemplate,
         retireRole = retireRole,

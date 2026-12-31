@@ -103,6 +103,22 @@ interface TokenRevocationPort {
 
     /** 令牌是否已被吊销。 */
     fun isRevoked(jwtId: String): Boolean
+
+    /**
+     * 账号级吊销：使该账号在 [revokedAt]（含）之前签发的全部刷新令牌失效。
+     *
+     * 实现必须保证单调性：若已存在更晚的吊销时刻，不得被较早的 [revokedAt] 覆盖。
+     *
+     * @param accountId 目标账号 id
+     * @param revokedAt 吊销基准时刻（含该时刻及之前签发的令牌一律拒绝）
+     * @param ttl 吊销记录存活时长（应不短于刷新令牌最长有效期）
+     */
+    fun revokeAllForAccount(accountId: Long, revokedAt: Instant, ttl: Duration)
+
+    /**
+     * 查询账号级吊销基准时刻；无有效记录或已过期返回 null。
+     */
+    fun revokedBefore(accountId: Long): Instant?
 }
 
 /** 令牌有效期配置（默认值即 AD-6：访问 15 分钟；刷新令牌时长蓝图未规定，此处取 14 天）。 */

@@ -97,6 +97,12 @@ class ParentIdentityAccessTest {
         val accounts = object : UserAccountRepository {
             override fun findById(accountId: Long): UserAccount? = if (accountId == this@ParentIdentityAccessTest.accountId) account else null
             override fun findByPhone(phone: String): UserAccount? = null
+            override fun findPage(
+                keyword: String?,
+                disabled: Boolean?,
+                offset: Int,
+                limit: Int,
+            ): Pair<List<UserAccount>, Long> = emptyList<UserAccount>() to 0L
             override fun save(account: UserAccount) {}
         }
         val staffDir = object : StaffDirectoryPort {

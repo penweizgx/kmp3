@@ -512,11 +512,17 @@ class IdentityAccessAutoConfiguration {
         passwordHasher: PasswordHasher,
         outbox: OutboxRecorder,
         transactions: TransactionRunner,
+        revocation: TokenRevocationPort,
+        ttl: TokenTtl,
+        clock: ObjectProvider<Clock>,
     ): ChangePasswordHandler = ChangePasswordHandler(
         accounts = accounts,
         passwordHasher = passwordHasher,
         outbox = outbox,
         transactions = transactions,
+        revocation = revocation,
+        tokenTtl = ttl,
+        clock = clock.ifAvailable ?: Clock.systemUTC(),
     )
 
     @Bean
@@ -525,10 +531,16 @@ class IdentityAccessAutoConfiguration {
         accounts: UserAccountRepository,
         outbox: OutboxRecorder,
         transactions: TransactionRunner,
+        revocation: TokenRevocationPort,
+        ttl: TokenTtl,
+        clock: ObjectProvider<Clock>,
     ): ChangeAccountStatusHandler = ChangeAccountStatusHandler(
         accounts = accounts,
         outbox = outbox,
         transactions = transactions,
+        revocation = revocation,
+        tokenTtl = ttl,
+        clock = clock.ifAvailable ?: Clock.systemUTC(),
     )
 
     @Bean

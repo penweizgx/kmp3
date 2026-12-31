@@ -15,6 +15,8 @@ import com.kmpc.identityaccess.application.role.AdoptRoleTemplateCmd
 import com.kmpc.identityaccess.application.role.AdoptRoleTemplateHandler
 import com.kmpc.identityaccess.application.role.ChangeRoleResourcesCmd
 import com.kmpc.identityaccess.application.role.ChangeRoleResourcesHandler
+import com.kmpc.identityaccess.application.role.DefineRoleCmd
+import com.kmpc.identityaccess.application.role.DefineRoleHandler
 import com.kmpc.identityaccess.application.role.RestoreTenantRoleToTemplateCmd
 import com.kmpc.identityaccess.application.role.RestoreTenantRoleToTemplateHandler
 import com.kmpc.identityaccess.application.role.RetireRoleCmd
@@ -45,6 +47,7 @@ class RoleController(
     private val templates: RoleTemplateQueryService,
     private val roles: RoleCatalogQueryService,
     private val adoptRoleTemplate: AdoptRoleTemplateHandler,
+    private val defineRole: DefineRoleHandler,
     private val changeRoleResources: ChangeRoleResourcesHandler,
     private val restoreToTemplate: RestoreTenantRoleToTemplateHandler,
     private val retireRole: RetireRoleHandler,
@@ -83,6 +86,28 @@ class RoleController(
                 roles.role(roleId) ?: throw BizException(ErrorCode.ROLE_NOT_FOUND, "角色不存在：$roleId"),
             ),
         )
+
+    /**
+     * TC2：自建租户角色（`LOCAL` 态，不引用模板）。
+     *
+     * 刻意不暴露 `builtin` 与 `customizable`：客户端不得自造内置角色（内置角色不可退役）
+     * 或不可改码角色（自建角色本无模板可跟随）。
+     */
+    @PostMapping("/roles")
+    @PreAuthorize("hasAuthority('identity:role:manage')")
+    fun defineRole(@RequestBody request: DefineRoleRequest): ApiResponse<DefineRoleResponse> {
+        val result = defineRole.handle(
+            DefineRoleCmd(
+                name = request.name,
+                code = request.code,
+                localResourceCodes = request.localResourceCodes.toSet(),
+                builtin = false,
+                isAssignable = request.isAssignable,
+                customizable = true,
+            ),
+        )
+        return ApiResponse.ok(DefineRoleResponse(roleId = result.roleId, roleCode = result.code))
+    }
 
     /**
      * TC1：采用角色模板（建引用态角色）。
@@ -151,6 +176,24 @@ class RoleController(
         return ApiResponse.ok()
     }
 }
+
+/** 自建租户角色请求（TC2）。刻意不开放 `builtin` / `customizable`。 */
+data class DefineRoleRequest(
+    /** 角色名称。 */
+    val name: String,
+    /** 角色 code（租户内唯一）。 */
+    val code: String,
+    /** 初始绑定的**全量**本地权限码清单。 */
+    val localResourceCodes: List<String> = emptyList(),
+    /** 是否允许手工授予（默认 true）。 */
+    val isAssignable: Boolean = true,
+)
+
+/** 自建租户角色响应。 */
+data class DefineRoleResponse(
+    val roleId: Long,
+    val roleCode: String,
+)
 
 /** 采用模板请求。 */
 data class AdoptRoleTemplateRequest(

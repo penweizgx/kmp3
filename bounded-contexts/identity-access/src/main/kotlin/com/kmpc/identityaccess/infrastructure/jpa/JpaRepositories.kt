@@ -44,6 +44,49 @@ class JpaUserAccountRepository(
             .firstOrNull()
             ?.toDomain()
 
+    override fun findPage(
+        keyword: String?,
+        disabled: Boolean?,
+        offset: Int,
+        limit: Int,
+    ): Pair<List<UserAccount>, Long> {
+        val predicates = mutableListOf<String>()
+        val params = mutableMapOf<String, Any>()
+        if (!keyword.isNullOrBlank()) {
+            val escaped = keyword.trim().lowercase()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            predicates += "(lower(a.phone) like :kw escape '\\' or lower(coalesce(a.email, '')) like :kw escape '\\')"
+            params["kw"] = "%$escaped%"
+        }
+        if (disabled != null) {
+            predicates += "a.disabled = :disabled"
+            params["disabled"] = disabled
+        }
+        val whereClause = if (predicates.isEmpty()) "" else " where ${predicates.joinToString(" and ")}"
+
+        val countQuery = entityManager.createQuery(
+            "select count(a) from UserAccountEntity a$whereClause",
+            Long::class.javaObjectType,
+        )
+        val dataQuery = entityManager.createQuery(
+            "select a from UserAccountEntity a$whereClause order by a.registeredAt desc, a.id desc",
+            UserAccountEntity::class.java,
+        )
+        params.forEach { (key, value) ->
+            countQuery.setParameter(key, value)
+            dataQuery.setParameter(key, value)
+        }
+        val total = countQuery.singleResult?.toLong() ?: 0L
+        val items = dataQuery
+            .setFirstResult(offset.coerceAtLeast(0))
+            .setMaxResults(limit.coerceAtLeast(1))
+            .resultList
+            .map { it.toDomain() }
+        return items to total
+    }
+
     override fun save(account: UserAccount) {
         try {
             val managed = entityManager.find(UserAccountEntity::class.java, account.id)
