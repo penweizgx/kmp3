@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS t_clazz
     start_term_id     BIGINT       NOT NULL COMMENT '起始学期 id（所有类型必填）；同时是升级制班级的年级锚点',
     end_term_id       BIGINT       NULL COMMENT '结束学期 id；NULL = 长期存在（升级制常态）。可为自由型学期，结束语义只用它的 to_date',
     status            VARCHAR(16)  NOT NULL COMMENT 'ACTIVE 可招生/在读 / CLOSED 已结班（只有两态，时间语义由读侧 timeStatus 派生）',
+    closed_date       DATE         NULL COMMENT '最近一次结班的业务日期（仅用于展示/归档分组/排序，不参与在读期推导；重开时置 NULL）',
     capacity          INT          NULL COMMENT '容量；NULL = 未设置。P3 的入班/调班容量校验在 enrollment 侧用它（按 EnrollmentPort.countActiveStudents(clazzId, asOfDate) 比对），班级聚合自身不做人数守卫',
     opt_created_at    BIGINT       NOT NULL COMMENT '记录首次插入数据库的时间戳',
     opt_modified_at   BIGINT       NOT NULL COMMENT '数据最新修改时间戳',
@@ -110,6 +111,7 @@ CREATE TABLE IF NOT EXISTS t_clazz
     opt_deleted       BIGINT       NOT NULL DEFAULT 0 COMMENT '逻辑删除标记：0 未删除，已删除存该行 id',
     PRIMARY KEY (id),
     KEY idx_clazz_campus_status (campus_id, status),
+    KEY idx_clazz_campus_status_closed_date (campus_id, status, closed_date),
     KEY idx_clazz_start_term (start_term_id),
     KEY idx_clazz_end_term (end_term_id)
 ) ENGINE = InnoDB

@@ -25,6 +25,8 @@ data class ClazzBrief(
     val clazzType: ClazzType,
     /** ACTIVE / CLOSED。 */
     val status: ClazzStatus,
+    /** 最近一次结班的业务日期（仅用于展示/归档分组/排序，不参与在读期推导；`ACTIVE` 恒为 `null`）。 */
+    val closedDate: LocalDate? = null,
     /** 起始学期 id（所有类型必填；升级制班级的年级锚点）。 */
     val startTermId: Long,
     /** 结束学期 id；`null` = 长期存在（升级制常态），**不是**"未定日期"。 */

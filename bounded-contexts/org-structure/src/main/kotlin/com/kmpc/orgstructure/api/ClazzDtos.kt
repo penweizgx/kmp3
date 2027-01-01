@@ -150,6 +150,8 @@ data class ClazzListItemResponse(
     val endTermName: String?,
     /** **持久状态，只有两态**：`ACTIVE` / `CLOSED`（`CLOSED` 后不得新增归属）。 */
     val status: String,
+    /** 最近一次结班的业务日期（仅用于展示/归档分组/排序，不参与在读期推导；`ACTIVE` 恒为 `null`）。 */
+    val closedDate: LocalDate?,
     /** **读侧时间态**：`PLANNED` / `ACTIVE` / `ENDED`，由学期日期对 `asOfDate` 派生。 */
     val timeStatus: String,
     val capacity: Int?,
@@ -194,6 +196,7 @@ data class ClazzDetailResponse(
     val endTermId: Long?,
     val endTermName: String?,
     val status: String,
+    val closedDate: LocalDate?,
     val timeStatus: String,
     val capacity: Int?,
     val currentGradeLevel: String?,

@@ -182,6 +182,7 @@ open class JpaClazzQueryService(
                 startTermId = it.startTermId,
                 endTermId = it.endTermId,
                 status = it.status,
+                closedDate = it.closedDate,
                 capacity = it.capacity,
                 version = it.optVersion.toLong(),
             )
@@ -448,6 +449,7 @@ open class JpaClazzQueryService(
             "clazzType" to "e.clazzType",
             "status" to "e.status",
             "startTermId" to "e.startTermId",
+            "closedDate" to "e.closedDate",
         )
     }
 }

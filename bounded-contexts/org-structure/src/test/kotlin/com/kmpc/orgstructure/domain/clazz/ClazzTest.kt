@@ -354,8 +354,9 @@ class ClazzTest {
     // ── 结班与重开（OC7 / OC8） ──────────────────────────────────────────────
 
     @Test
-    fun `结班只改状态且 closeDate 只进事件`() {
+    fun `结班更新状态并记录 closedDate 且进事件`() {
         val clazz = promotionClazz()
+        assertNull(clazz.closedDate)
         clazz.pullPendingEvents()
 
         clazz.close(
@@ -366,8 +367,8 @@ class ClazzTest {
         )
 
         assertEquals(ClazzStatus.CLOSED, clazz.status)
+        assertEquals(LocalDate.of(2027, 7, 1), clazz.closedDate)
         assertTrue(clazz.isClosed)
-        // V4 的班级没有任何日期字段：closeDate 只能在事件里。
         val event = clazz.pendingEvents.single() as ClazzClosedEvt
         assertEquals(LocalDate.of(2027, 7, 1), event.closedDate)
         assertEquals("学段末级应结班", event.reason)
@@ -420,6 +421,7 @@ class ClazzTest {
         clazz.reopen(TENANT_ID, "误结班，恢复", openedAt())
 
         assertEquals(ClazzStatus.ACTIVE, clazz.status)
+        assertNull(clazz.closedDate)
         assertFalse(clazz.isClosed)
         // 无补偿写入：结束学期保持原样（改它要走修订命令，有自己的原因与审计）。
         assertEquals(AUTUMN_2027.termId, clazz.endTermId)

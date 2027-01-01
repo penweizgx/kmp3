@@ -59,7 +59,7 @@ import kotlin.test.assertTrue
  *
  * 覆盖的只有真库能证伪的东西：
  *
- * 1. **聚合快照可完整往返**（14 列逐字段回读、无日期列）；
+ * 1. **聚合快照可完整往返**（含 `closed_date` 逐字段回读、无在读期起止日期列）；
  * 2. **租户分表路由**：逻辑表名 `t_clazz` 在不同租户上下文落到不同物理表（ADR-0001）；
  * 3. **读侧派生字段与降级口径**在真数据上成立（展示名 / 派生年级 / `resolvedTermId` /
  *    列表不带有效期而详情带）；
@@ -740,6 +740,50 @@ class ClazzIntegrationTest {
             // ③ 守卫问的确实是 closeDate 那一天（不是"今天"，也不是别的什么日期）
             assertEquals(afterTerm, enrollmentPort.queries.last().second)
             assertEquals(clazzId, enrollmentPort.queries.last().first)
+        }
+    }
+
+    @Test
+    fun `结班持久化 closedDate 支持倒序排序并在重开后清空`() {
+        val campusId = openKindergartenCampus()
+        defineTerms(campusId)
+        val clazzA = openClazz(campusId, name = "A班")
+        val clazzB = openClazz(campusId, name = "B班")
+        val clazzC = openClazz(campusId, name = "C班")
+        val clazzD = openClazz(campusId, name = "D班")
+
+        TenantContext.runWith(tenantA) {
+            clazzCommands.handle(CloseClazzCmd(meta = meta(), clazzId = clazzA, closeDate = LocalDate.of(2026, 1, 15), reason = "结班"))
+            clazzCommands.handle(CloseClazzCmd(meta = meta(), clazzId = clazzB, closeDate = LocalDate.of(2026, 7, 15), reason = "结班"))
+            clazzCommands.handle(CloseClazzCmd(meta = meta(), clazzId = clazzC, closeDate = LocalDate.of(2026, 7, 15), reason = "结班"))
+            clazzCommands.handle(CloseClazzCmd(meta = meta(), clazzId = clazzD, closeDate = LocalDate.of(2026, 9, 1), reason = "误结班"))
+            entityManager.flush()
+            entityManager.clear()
+
+            val detailA = assertNotNull(clazzQueries.findClazz(clazzA, null, null))
+            assertEquals(LocalDate.of(2026, 1, 15), detailA.closedDate)
+
+            val closedPage = clazzQueries.searchClazzes(
+                campusId = campusId,
+                clazzType = null,
+                status = ClazzStatus.CLOSED,
+                timeStatus = null,
+                gradeLevel = null,
+                keyword = null,
+                termId = null,
+                asOfDate = null,
+                page = ClazzPageRequest(page = 1, size = 20, sort = listOf("closedDate,desc", "id,desc")),
+            )
+            assertEquals(listOf(clazzD, clazzC, clazzB, clazzA), closedPage.items.map { it.clazzId })
+            assertEquals(LocalDate.of(2026, 9, 1), closedPage.items.first().closedDate)
+
+            clazzCommands.handle(ReopenClazzCmd(meta = meta(), clazzId = clazzD, reason = "误结班恢复"))
+            entityManager.flush()
+            entityManager.clear()
+
+            val reopened = assertNotNull(clazzQueries.findClazz(clazzD, null, null))
+            assertEquals(ClazzStatus.ACTIVE, reopened.status)
+            assertNull(reopened.closedDate)
         }
     }
 

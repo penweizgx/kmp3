@@ -14,20 +14,21 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
+import java.time.LocalDate
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
 /*
  * V4 单层班级的 JPA 映射。
  *
- * 聚合保持纯 Kotlin（ADR-0005）；实体只做快照搬运，14 列与
+ * 聚合保持纯 Kotlin（ADR-0005）；实体只做快照搬运，各列与
  * `platform/platform-test-support/src/main/resources/kmp3-context-schema/org-schema.sql` 的
  * `t_clazz` **逐列一致**（模板表是 DDL 的权威，`ddl-auto=validate` 会在启动期把任何漂移打红）。
  *
- * ## 三个"刻意没有"的列（V4 的核心简化）
+ * ## 三个"刻意没有"的语义（V4 的核心简化）
  *
- * - **没有 `from_date` / `to_date` / `closed_date`**：班级不存任何日期（C4），
- *   时间容器是学期（`start_term_id` / `end_term_id`）；结班日期只进事件；
+ * - **没有 `from_date` / `to_date`**：班级不维护在读期起止日期（C4），时间容器是学期
+ *   （`start_term_id` / `end_term_id`）；`closed_date` 仅记录最近一次结班的业务日期用于展示/归档分组/排序；
  * - **没有 `head_teacher_id`**：班主任与任教是 staffing 的任教段，不是班级属性；
  * - **没有 name 唯一键**：展示名唯一是**派生规则**（升级制的展示名含年级，随学年变化），
  *   静态唯一键既拦不住"远期撞名"也会在班级升级后失效 ⇒ 查重走 `ClazzRuleQueryPort`。
@@ -87,6 +88,11 @@ class ClazzEntity : OptAuditedEntity() {
     var status: ClazzStatus = ClazzStatus.ACTIVE
         private set
 
+    /** 最近一次结班的业务日期（仅用于展示/归档分组/排序，不参与在读期推导；重开时置 `null`）。 */
+    @Column(name = "closed_date")
+    var closedDate: LocalDate? = null
+        private set
+
     /** 容量；`null` = 未设置。人数守卫在 enrollment 侧，班级聚合自身不做人数校验。 */
     @Column(name = "capacity")
     var capacity: Int? = null
@@ -110,6 +116,7 @@ class ClazzEntity : OptAuditedEntity() {
         endTermId: Long?,
         status: ClazzStatus,
         capacity: Int?,
+        closedDate: LocalDate? = null,
     ) {
         id = clazzId
         this.campusId = campusId
@@ -120,6 +127,7 @@ class ClazzEntity : OptAuditedEntity() {
         this.startTermId = startTermId
         this.endTermId = endTermId
         this.status = status
+        this.closedDate = closedDate
         this.capacity = capacity
     }
 
@@ -135,11 +143,13 @@ class ClazzEntity : OptAuditedEntity() {
         endTermId: Long?,
         status: ClazzStatus,
         capacity: Int?,
+        closedDate: LocalDate? = null,
     ) {
         this.name = name
         this.gradeLevel = gradeLevel
         this.endTermId = endTermId
         this.status = status
+        this.closedDate = closedDate
         this.capacity = capacity
     }
 

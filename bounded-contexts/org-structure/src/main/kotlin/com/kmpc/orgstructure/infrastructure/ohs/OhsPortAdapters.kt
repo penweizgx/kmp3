@@ -221,6 +221,7 @@ class OhsClazzQueryAdapter(
         displayName = displayName,
         clazzType = clazzType,
         status = status,
+        closedDate = closedDate,
         startTermId = startTermId,
         endTermId = endTermId,
         effectiveFromDate = effectiveFromDate,

@@ -37,6 +37,7 @@ data class ClazzSnapshot(
     val startTermId: Long,
     val endTermId: Long?,
     val status: ClazzStatus,
+    val closedDate: LocalDate? = null,
     val capacity: Int?,
     val version: Long,
 )
@@ -76,6 +77,8 @@ data class ClazzView(
     /** 结束学期名；`null` = 结束学期未定（**不是空字符串，更不是哨兵值**）。 */
     val endTermName: String?,
     val status: ClazzStatus,
+    /** 最近一次结班的业务日期（仅用于展示/归档分组/排序，不参与在读期推导；`ACTIVE` 恒为 `null`）。 */
+    val closedDate: LocalDate? = null,
     val capacity: Int?,
     /** 派生的当前年级 code：升级制取年级域中的 `code`；非升级制取静态标签原文。 */
     val currentGradeLevel: String?,
@@ -244,6 +247,7 @@ object ClazzReadModels {
             endTermId = clazz.endTermId,
             endTermName = endTerm?.name,
             status = clazz.status,
+            closedDate = clazz.closedDate,
             capacity = clazz.capacity,
             currentGradeLevel = currentGradeLevel,
             currentGradeName = currentGradeName,

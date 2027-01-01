@@ -45,6 +45,7 @@ open class JpaClazzRepository(
                 endTermId = clazz.endTermId,
                 status = clazz.status,
                 capacity = clazz.capacity,
+                closedDate = clazz.closedDate,
             )
             entityManager.persist(newEntity)
             // 插入行落库后 `opt_version = 0`（`@Version` 只在 UPDATE 时推进），
@@ -62,6 +63,7 @@ open class JpaClazzRepository(
             endTermId = clazz.endTermId,
             status = clazz.status,
             capacity = clazz.capacity,
+            closedDate = clazz.closedDate,
         )
         // UPDATE 时 Hibernate 会在 flush 把 `opt_version` 推到 `optVersion + 1`，
         // 因此先把聚合标成"库里的下一版"，回执给出的版本与落库结果一致。
@@ -88,6 +90,7 @@ internal fun ClazzEntity.toClazzDomain(): Clazz = Clazz.restore(
     status = status,
     capacity = capacity,
     version = optVersion.toLong(),
+    closedDate = closedDate,
 )
 
 /**

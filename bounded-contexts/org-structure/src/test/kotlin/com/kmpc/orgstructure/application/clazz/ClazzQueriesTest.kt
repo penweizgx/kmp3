@@ -141,6 +141,7 @@ class ClazzQueriesTest {
         )
         assertNull(item.effectiveFromDate)
         assertNull(item.effectiveToDate)
+        assertNull(item.closedDate)
 
         val detail = ClazzReadModels.detail(
             clazz, AUTUMN_2026, null, SchoolStage.KINDERGARTEN, available, LocalDate.of(2026, 10, 1), target,
@@ -153,6 +154,7 @@ class ClazzQueriesTest {
         assertEquals(SchoolStage.KINDERGARTEN, detail.campusStage)
         assertEquals(ClazzTimeStatus.ACTIVE, detail.timeStatus)
         assertEquals(ClazzStatus.ACTIVE, detail.status)
+        assertNull(detail.closedDate)
         assertEquals(ClazzType.PROMOTION, detail.clazzType)
     }
 
@@ -252,6 +254,22 @@ class ClazzQueriesTest {
             clazz, AUTUMN_2026, null, null, availableTermsOf(terms, clazz.campusId), LocalDate.of(2026, 10, 1), AUTUMN_2026,
         )
         assertNull(view.campusStage)
+    }
+
+    @Test
+    fun `已结班读模型透传 closedDate 且不影响有效期`() {
+        val clazz = promotionClazz(name = "太阳班", startGradeLevel = "K2")
+        clazz.close(1L, AUTUMN_2026, LocalDate.of(2026, 7, 15), "毕业结班")
+        val available = availableTermsOf(terms, clazz.campusId)
+        val item = ClazzReadModels.listItem(
+            clazz, AUTUMN_2026, null, SchoolStage.KINDERGARTEN, available, LocalDate.of(2026, 10, 1), AUTUMN_2026,
+        )
+        val detail = ClazzReadModels.detail(
+            clazz, AUTUMN_2026, null, SchoolStage.KINDERGARTEN, available, LocalDate.of(2026, 10, 1), AUTUMN_2026,
+        )
+        assertEquals(LocalDate.of(2026, 7, 15), item.closedDate)
+        assertEquals(LocalDate.of(2026, 7, 15), detail.closedDate)
+        assertNull(detail.effectiveToDate)
     }
 
     @Test

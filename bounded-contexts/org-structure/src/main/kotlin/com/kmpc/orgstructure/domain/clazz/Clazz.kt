@@ -32,6 +32,7 @@ class Clazz private constructor(
     val startTermId: Long,
     endTermId: Long?,
     status: ClazzStatus,
+    closedDate: LocalDate? = null,
     capacity: Int?,
 ) : BaseAggregateRoot(clazzId) {
 
@@ -49,6 +50,10 @@ class Clazz private constructor(
 
     /** 持久状态：只有 `ACTIVE` / `CLOSED` 两态；时间语义不在这里（见 `ClazzTimeStatus`）。 */
     var status: ClazzStatus = status
+        private set
+
+    /** 最近一次结班的业务日期（仅用于展示/归档分组/排序，不参与在读期推导；`ACTIVE` 时恒为 `null`）。 */
+    var closedDate: LocalDate? = closedDate
         private set
 
     /** 容量；`null` = 未设置（人数校验在 enrollment 侧）。 */
@@ -135,6 +140,7 @@ class Clazz private constructor(
                 startTermId = startTerm.termId,
                 endTermId = endTerm?.termId,
                 status = ClazzStatus.ACTIVE,
+                closedDate = null,
                 capacity = capacity,
             )
             clazz.register(
@@ -174,6 +180,7 @@ class Clazz private constructor(
             status: ClazzStatus,
             capacity: Int?,
             version: Long = 0,
+            closedDate: LocalDate? = null,
         ): Clazz = Clazz(
             clazzId = clazzId,
             campusId = campusId,
@@ -184,6 +191,7 @@ class Clazz private constructor(
             startTermId = startTermId,
             endTermId = endTermId,
             status = status,
+            closedDate = closedDate,
             capacity = capacity,
         ).also { it.restorePersistedVersion(version) }
 
@@ -426,6 +434,7 @@ class Clazz private constructor(
         endTerm?.let { requireTermOrder(startTerm, it) }
 
         status = ClazzStatus.CLOSED
+        this.closedDate = closeDate
         endTerm?.let { this.endTermId = it.termId }
 
         register(
@@ -464,6 +473,7 @@ class Clazz private constructor(
         requireClazzRule(status == ClazzStatus.CLOSED, "班级未结班，无需重开")
 
         status = ClazzStatus.ACTIVE
+        this.closedDate = null
         register(
             ClazzReopenedEvt(
                 clazzId = clazzId,
